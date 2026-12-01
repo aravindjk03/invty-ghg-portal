@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { cn } from '@/lib/utils';
-import { authService, User } from '../services/authService';
+import { authService, User, ServerStatus, BROWSER_TRIAL_ALLOWED } from '../services/authService';
 import { useGHG } from '../context/GHGContext';
 import { env } from '../config/env';
 import {
@@ -15,7 +15,8 @@ import {
   ArrowRight,
   RefreshCw,
   Edit2,
-  ShieldCheck
+  ShieldCheck,
+  KeyRound
 } from 'lucide-react';
 
 export interface LoginPageProps {
@@ -52,7 +53,6 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
   const [mobileNumber, setMobileNumber] = useState('');
   const [mobileStep, setMobileStep] = useState<'phone' | 'otp'>('phone');
   const [otpCode, setOtpCode] = useState('');
-  const [codeOnScreen, setCodeOnScreen] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(0);
   const [mobileName, setMobileName] = useState('');
   const [mobileCompany, setMobileCompany] = useState('');
@@ -60,7 +60,24 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
   const [googleLoading, setGoogleLoading] = useState(false);
 
   // null until the probe answers, so no claim is made either way in between.
-  const [hasServer, setHasServer] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<ServerStatus | null>(null);
+  const mode: 'checking' | 'server' | 'trial' | 'unavailable' =
+    status === null ? 'checking'
+      : status.reachable ? 'server'
+        : BROWSER_TRIAL_ALLOWED ? 'trial' : 'unavailable';
+  const mobileOffered = mode === 'server' && !!status?.methods.mobile;
+  const googleOffered = mode === 'server' && !!status?.methods.google && !!GOOGLE_CLIENT_ID;
+
+  // Browser trial: a name and an organisation, nothing else.
+  const lastTrial = authService.lastTrialProfile();
+  const [trialName, setTrialName] = useState(lastTrial?.name ?? '');
+  const [trialCompany, setTrialCompany] = useState(lastTrial?.companyName ?? '');
+
+  // An account that must set a new password before going any further (the
+  // first administrator, or after an operator forced a reset).
+  const [pendingUser, setPendingUser] = useState<User | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [newPasswordAgain, setNewPasswordAgain] = useState('');
 
   // Shared UI state
   const [loading, setLoading] = useState(false);
@@ -79,10 +96,15 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
 
   // Establish which way this deployment runs before telling the visitor where
   // their inventory is going to be kept.
+  const probe = () => {
+    setStatus(null);
+    setError(null);
+    return authService.getServerStatus().then(setStatus);
+  };
   useEffect(() => {
     let cancelled = false;
-    authService.hasServer().then((ok) => {
-      if (!cancelled) setHasServer(ok);
+    authService.getServerStatus().then((s) => {
+      if (!cancelled) setStatus(s);
     });
     return () => {
       cancelled = true;
@@ -99,6 +121,12 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
   }, [countdown]);
 
   const handleAuthSuccess = (user: User, msg: string) => {
+    if (user.mustChangePassword) {
+      // Stay on this page until a new password is set: the server refuses
+      // everything else for this account until then.
+      setPendingUser(user);
+      return;
+    }
     if (rememberMe && user.email && !user.email.includes('@invty-auth.local')) {
       localStorage.setItem('invty_remembered_email', user.email);
     }
@@ -108,7 +136,10 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
       setCompanyName(user.companyName);
     }
     addToast('success', `${msg} Welcome, ${user.name}!`);
-    onNavigate('scope-hub');
+    // Land where the visitor was going (a ?page= link, such as the staff
+    // console), not always on the hub. Unknown pages resolve to the hub, and
+    // a page the account may not see is refused where it renders.
+    onNavigate(new URLSearchParams(window.location.search).get('page') || 'scope-hub');
   };
 
   // ─────────────────────────────────────────────────────────────
@@ -120,7 +151,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
 
     if (emailMode === 'signin') {
       if (!email.trim() || !email.includes('@')) {
-        setError('Please enter a valid business email address.');
+        setError('Please enter a valid email address.');
         return;
       }
       if (!password) {
@@ -133,15 +164,17 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
         return;
       }
       if (!company.trim()) {
-        setError('Please enter your corporate or organizational name.');
+        setError('Please enter the name of your company or organisation.');
         return;
       }
       if (!email.trim() || !email.includes('@')) {
-        setError('Please enter a valid corporate email address.');
+        setError('Please enter a valid email address.');
         return;
       }
-      if (!password || password.length < 6) {
-        setError('Password must be at least 6 characters long.');
+      // Must match the server's rule, or a signup the user was allowed to
+      // submit comes back rejected.
+      if (!password || password.length < 12) {
+        setError('Please choose a password of at least 12 characters. A short phrase you will remember is stronger than a short word.');
         return;
       }
     }
@@ -176,7 +209,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
 
     const cleanNum = mobileNumber.replace(/\D/g, '');
     if (cleanNum.length < 8 || cleanNum.length > 15) {
-      setError('Please enter a valid 10-digit mobile number.');
+      setError('Please enter a valid mobile number.');
       return;
     }
 
@@ -187,15 +220,8 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
       const res = await authService.sendMobileOtp(fullPhone);
       setMobileStep('otp');
       setOtpCode('');
-      setCodeOnScreen(res.codeOnScreen || null);
       setCountdown(30);
-      // Only claim a message was sent when one actually was.
-      addToast(
-        'info',
-        res.codeOnScreen
-          ? 'Your verification code is shown on screen.'
-          : `Verification code sent to ${fullPhone}`
-      );
+      addToast('info', res.message || `Verification code sent to ${fullPhone}`);
     } catch (err: any) {
       setError(err.message || 'Could not send the verification code.');
     } finally {
@@ -211,7 +237,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
     setError(null);
 
     if (otpCode.trim().length !== 6) {
-      setError('Please enter the full 6-digit OTP code.');
+      setError('Please enter all 6 digits of the code.');
       return;
     }
 
@@ -228,7 +254,58 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
       });
       handleAuthSuccess(res.user, 'Mobile verified successfully.');
     } catch (err: any) {
-      setError(err.message || 'Invalid or expired OTP code.');
+      setError(err.message || 'That code is wrong or has expired.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ─────────────────────────────────────────────────────────────
+  // Browser trial: no account, no password
+  // ─────────────────────────────────────────────────────────────
+  const handleStartTrial = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      const res = authService.startBrowserTrial({ name: trialName, companyName: trialCompany });
+      handleAuthSuccess(res.user, 'Your browser trial is ready.');
+    } catch (err: any) {
+      setError(err.message || 'The trial could not start.');
+    }
+  };
+
+  // ─────────────────────────────────────────────────────────────
+  // Required password change after sign-in
+  // ─────────────────────────────────────────────────────────────
+  const handleSetNewPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (newPassword.length < 12) {
+      setError('Please choose a password of at least 12 characters.');
+      return;
+    }
+    if (newPassword !== newPasswordAgain) {
+      setError('The two passwords do not match.');
+      return;
+    }
+    if (newPassword === password) {
+      setError('Please choose a password different from the one you were given.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await authService.changePassword(password, newPassword);
+      // This session stays signed in; reload the account so the flag clears.
+      const fresh = (await authService.verifySession()) ?? pendingUser!;
+      const user = { ...fresh, mustChangePassword: false };
+      authService.setSession(user, authService.getToken() ?? '');
+      setPendingUser(null);
+      setPassword('');
+      setNewPassword('');
+      setNewPasswordAgain('');
+      handleAuthSuccess(user, 'Your new password is set.');
+    } catch (err: any) {
+      setError(err.message || 'The password could not be changed.');
     } finally {
       setLoading(false);
     }
@@ -243,7 +320,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
 
     // The button is not rendered without a client ID, so this is a guard only.
     if (!clientId) {
-      setError('Google sign-in is not set up on this site. Please use your email address or your mobile number.');
+      setError('Google sign-in is not set up on this site. Please use your email address.');
       return;
     }
 
@@ -256,6 +333,18 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
           client_id: clientId,
           scope: 'https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email openid',
           prompt: 'select_account',
+          // The popup was closed, blocked, or never opened. Without this the
+          // button just spun forever.
+          error_callback: (err: { type?: string }) => {
+            setGoogleLoading(false);
+            setError(
+              err?.type === 'popup_closed'
+                ? 'Google sign-in was closed before it finished.'
+                : err?.type === 'popup_failed_to_open'
+                  ? 'Your browser blocked the Google window. Allow pop-ups for this site and try again.'
+                  : 'Google sign-in did not complete. Try again, or use your email address.',
+            );
+          },
           callback: async (tokenResponse: any) => {
             if (tokenResponse.error) {
               setGoogleLoading(false);
@@ -283,7 +372,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
 
               handleAuthSuccess(authRes.user, `Signed in with Google as ${profile.email}`);
             } catch (err: any) {
-              setError(err.message || 'Could not complete Google sign-in.');
+              setError(err?.message || 'Could not complete Google sign-in.');
             } finally {
               setGoogleLoading(false);
             }
@@ -308,45 +397,40 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
     <div className="min-h-[calc(100vh-64px)] w-full flex items-center justify-center p-4 sm:p-6 bg-[#EDF1F7]">
       <div className="flex flex-col md:flex-row max-w-5xl w-full bg-white rounded-3xl shadow-2xl border border-gray-200/80 overflow-hidden min-h-[670px]">
         
-        {/* ── Left Side Hero Banner ─────────────────────────────────── */}
-        <div className="w-full md:w-1/2 relative hidden md:block bg-slate-900">
-          <img
-            className="h-full w-full object-cover"
-            src="https://cdn.21st.dev/assets/mirror/f4/f48e20bd4dcdcf2ca40eafe923e1134d17f43dce1c5bff8f1b96b7301e126ec3.png"
-            alt="IINVTY GHG Portal Hero"
-            onError={(e) => {
-              (e.target as HTMLElement).style.display = 'none';
-            }}
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-900/40 to-transparent p-8 flex flex-col justify-between">
-            {/* Logo Badge */}
-            <div className="flex items-center gap-3">
-              <img
-                src={`${import.meta.env.BASE_URL}invty-logo.png`}
-                alt="IINVTY Logo"
-                className="w-10 h-10 object-contain drop-shadow-md brightness-110"
-              />
-              <div className="flex flex-col">
-                <span className="font-mono font-bold text-white tracking-wider text-base">IINVTY</span>
-                <span className="text-[10px] uppercase tracking-widest text-slate-300 font-semibold">
-                  GHG Accounting Portal
-                </span>
-              </div>
+        {/* ── What this is ───────────────────────────────────────────
+            Drawn here rather than loaded from someone else's image host, and
+            shown on a phone too: it used to be hidden below 768px, which left
+            a mobile visitor facing a sign-in form with no word about what
+            they were signing in to. */}
+        <div className="w-full md:w-1/2 bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950 p-6 sm:p-8 flex flex-col justify-between gap-6">
+          <div className="flex items-center gap-3">
+            <img
+              src={`${import.meta.env.BASE_URL}invty-logo.png`}
+              alt=""
+              className="w-10 h-10 object-contain drop-shadow-md brightness-110"
+            />
+            <div className="flex flex-col">
+              <span className="font-mono font-bold text-white tracking-wider text-base">IINVTY</span>
+              <span className="text-[11px] text-slate-300 font-medium">Carbon accounting</span>
             </div>
+          </div>
 
-            {/* Bottom Value Props */}
-            <div className="text-white space-y-2">
-              <div className="flex items-center gap-1.5 text-xs text-blue-300 font-semibold bg-blue-500/20 px-3 py-1 rounded-full border border-blue-400/30 w-fit backdrop-blur-sm">
-                <ShieldCheck size={14} className="text-blue-400" />
-                <span>Enterprise Multi-Method Auth</span>
-              </div>
-              <h3 className="text-xl font-bold text-white tracking-tight">
-                Deterministic Carbon Accounting
-              </h3>
-              <p className="text-xs text-slate-300 leading-relaxed max-w-sm">
-                Sign in with your work email or your mobile number to build a Scope 1, 2 and 3 inventory in which every figure can be traced back to the published factor that produced it.
-              </p>
-            </div>
+          <div className="text-white">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight leading-snug">
+              Work out your company&apos;s carbon footprint, and show how you got there.
+            </h1>
+            <ul className="mt-4 space-y-2.5 text-sm text-slate-200 hidden sm:block">
+              {[
+                'Enter your fuel, electricity and purchases — the tool does the arithmetic.',
+                'Every figure names the published factor that produced it.',
+                'Download a report built to the GHG Protocol and BRSR Core.',
+              ].map((line) => (
+                <li key={line} className="flex items-start gap-2.5">
+                  <ShieldCheck size={16} className="text-blue-300 flex-shrink-0 mt-0.5" />
+                  <span className="leading-relaxed">{line}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
 
@@ -354,15 +438,175 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
         <div className="w-full md:w-1/2 flex flex-col justify-center p-6 sm:p-10">
           <div className="w-full max-w-sm mx-auto flex flex-col items-center">
             
-            {/* Header */}
-            <h2 className="text-2xl sm:text-3xl text-gray-900 font-bold tracking-tight text-center">
-              Welcome to IINVTY
+            {pendingUser && (
+              <form onSubmit={handleSetNewPassword} className="w-full space-y-3.5">
+                <h2 className="text-xl sm:text-2xl text-gray-900 font-bold tracking-tight text-center">Set a new password</h2>
+                <p className="text-xs sm:text-sm text-gray-500 text-center">
+                  The password you signed in with was given to you once. Choose your own before you continue.
+                </p>
+            {error && (
+              <div role="alert" className="w-full mt-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2.5 text-xs text-red-700 font-medium">
+                <AlertCircle size={15} className="flex-shrink-0 text-red-500" />
+                <span>{error}</span>
+              </div>
+            )}
+                <div className="flex items-center w-full border border-gray-300 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition-all h-11 rounded-full px-4 gap-2.5">
+                  <KeyRound size={15} className="text-gray-400 flex-shrink-0" />
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="New password (at least 12 characters)"
+                    aria-label="New password (at least 12 characters)"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="bg-transparent text-gray-800 placeholder-gray-400 outline-none text-xs sm:text-sm w-full"
+                    required
+                    disabled={loading}
+                  />
+                </div>
+                <div className="flex items-center w-full border border-gray-300 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition-all h-11 rounded-full px-4 gap-2.5">
+                  <KeyRound size={15} className="text-gray-400 flex-shrink-0" />
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="New password again"
+                    aria-label="New password again"
+                    value={newPasswordAgain}
+                    onChange={(e) => setNewPasswordAgain(e.target.value)}
+                    className="bg-transparent text-gray-800 placeholder-gray-400 outline-none text-xs sm:text-sm w-full"
+                    required
+                    disabled={loading}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className={cn(
+                    'w-full h-11 rounded-full text-white bg-blue-600 hover:bg-blue-700 transition-all font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-600/20 active:scale-[0.99] mt-2',
+                    loading && 'opacity-70 cursor-not-allowed'
+                  )}
+                >
+                  {loading ? (<><Loader2 size={16} className="animate-spin" /><span>Saving…</span></>) : 'Save and continue'}
+                </button>
+              </form>
+            )}
+
+            {!pendingUser && mode === 'checking' && (
+              <div className="w-full flex flex-col items-center gap-3 py-10 text-sm text-gray-500" role="status">
+                <Loader2 size={20} className="animate-spin text-blue-600" />
+                <span>Checking the sign-in service…</span>
+              </div>
+            )}
+
+            {!pendingUser && mode === 'unavailable' && (
+              <div className="w-full text-center py-6" role="alert">
+                <AlertCircle size={28} className="mx-auto text-amber-500" />
+                <h2 className="text-xl font-bold text-gray-900 mt-3">The sign-in service is not answering</h2>
+                <p className="text-sm text-gray-600 mt-2 leading-relaxed">
+                  You are not signed in, and nothing has been saved. The server may be waking up; this can take up to a minute.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => { probe(); }}
+                  className="mt-5 inline-flex items-center gap-2 h-11 px-6 rounded-full text-white bg-blue-600 hover:bg-blue-700 font-semibold text-sm"
+                >
+                  <RefreshCw size={15} /> Try again
+                </button>
+              </div>
+            )}
+
+            {!pendingUser && mode === 'trial' && (
+              <form onSubmit={handleStartTrial} className="w-full space-y-3.5">
+                <h2 className="text-xl sm:text-2xl text-gray-900 font-bold tracking-tight text-center">Try in this browser</h2>
+                <p className="text-xs sm:text-sm text-gray-500 text-center">No account and no password. Your name and organisation appear on your report.</p>
+            {error && (
+              <div role="alert" className="w-full mt-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2.5 text-xs text-red-700 font-medium">
+                <AlertCircle size={15} className="flex-shrink-0 text-red-500" />
+                <span>{error}</span>
+              </div>
+            )}
+                <div className="flex items-center w-full border border-gray-300 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition-all h-11 rounded-full px-4 gap-2.5">
+                  <UserIcon size={15} className="text-gray-400 flex-shrink-0" />
+                  <input
+                    type="text"
+                    autoComplete="name"
+                    placeholder="Your full name"
+                    aria-label="Your full name"
+                    value={trialName}
+                    onChange={(e) => setTrialName(e.target.value)}
+                    className="bg-transparent text-gray-800 placeholder-gray-400 outline-none text-xs sm:text-sm w-full"
+                    required
+                    disabled={loading}
+                  />
+                </div>
+                <div className="flex items-center w-full border border-gray-300 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition-all h-11 rounded-full px-4 gap-2.5">
+                  <Building2 size={15} className="text-gray-400 flex-shrink-0" />
+                  <input
+                    type="text"
+                    autoComplete="organization"
+                    placeholder="Company or organisation"
+                    aria-label="Company or organisation"
+                    value={trialCompany}
+                    onChange={(e) => setTrialCompany(e.target.value)}
+                    className="bg-transparent text-gray-800 placeholder-gray-400 outline-none text-xs sm:text-sm w-full"
+                    required
+                    disabled={loading}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className={cn(
+                    'w-full h-11 rounded-full text-white bg-blue-600 hover:bg-blue-700 transition-all font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-600/20 active:scale-[0.99] mt-2',
+                    loading && 'opacity-70 cursor-not-allowed'
+                  )}
+                >
+                  {loading ? (<><Loader2 size={16} className="animate-spin" /><span>Starting…</span></>) : 'Start the trial'}
+                </button>
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl text-[11px] text-amber-900 leading-relaxed">
+                  <strong>Stored in this browser only.</strong>{' '}
+                  This is not an account. Nothing is sent to a server, nobody else can see it, and clearing this
+                  browser&apos;s site data deletes it. Export your report and a backup before you finish.
+                </div>
+              </form>
+            )}
+
+            {!pendingUser && mode === 'server' && (<>
+            {/* Sign in or create an account: two equal choices. "Register"
+                used to be a 12px link under the form. */}
+            <div className="grid grid-cols-2 gap-1 w-full bg-slate-100 p-1 rounded-xl border border-slate-200">
+              {([['signin', 'Sign in'], ['signup', 'Create account']] as const).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => { setEmailMode(mode); setAuthMethod('email'); setError(null); }}
+                  className={cn(
+                    'py-2 rounded-lg text-sm font-semibold transition-all',
+                    emailMode === mode && authMethod === 'email'
+                      ? 'bg-white text-blue-700 shadow-sm'
+                      : 'text-gray-500 hover:text-gray-800'
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <h2 className="text-xl sm:text-2xl text-gray-900 font-bold tracking-tight text-center mt-5">
+              {authMethod === 'mobile'
+                ? 'Sign in with your mobile'
+                : emailMode === 'signin' ? 'Sign in to your account' : 'Create your account'}
             </h2>
-            <p className="text-xs sm:text-sm text-gray-500 mt-1.5 text-center">
-              Select your preferred authentication method
+            <p className="text-xs sm:text-sm text-gray-500 mt-1 text-center">
+              {authMethod === 'mobile'
+                ? 'We will give you a 6-digit code to confirm the number.'
+                : emailMode === 'signin'
+                  ? 'Use the email address and password you registered with.'
+                  : 'It takes a minute. You can start entering data straight away.'}
             </p>
 
-            {/* ── Auth Method Tabs (Email vs Mobile) ───────────────── */}
+            {/* ── Auth Method Tabs: only when the server has an SMS service ── */}
+            {mobileOffered && (
             <div className="grid grid-cols-2 gap-1 w-full bg-slate-100 p-1 rounded-full mt-5 border border-slate-200">
               <button
                 type="button"
@@ -375,7 +619,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                 )}
               >
                 <Mail size={14} />
-                <span>Business Email</span>
+                <span>Email</span>
               </button>
 
               <button
@@ -389,9 +633,10 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                 )}
               >
                 <Smartphone size={14} />
-                <span>Mobile OTP</span>
+                <span>Mobile number</span>
               </button>
             </div>
+            )}
 
             {/* Error Banner */}
             {error && (
@@ -411,7 +656,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                       <UserIcon size={15} className="text-gray-400 flex-shrink-0" />
                       <input
                         type="text"
-                        placeholder="Full Name"
+                        placeholder="Your full name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         className="bg-transparent text-gray-800 placeholder-gray-400 outline-none text-xs sm:text-sm w-full"
@@ -424,7 +669,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                       <Building2 size={15} className="text-gray-400 flex-shrink-0" />
                       <input
                         type="text"
-                        placeholder="Company or Organization"
+                        placeholder="Company or organisation"
                         value={company}
                         onChange={(e) => setCompany(e.target.value)}
                         className="bg-transparent text-gray-800 placeholder-gray-400 outline-none text-xs sm:text-sm w-full"
@@ -455,7 +700,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                   <span className="text-gray-400 text-sm font-mono flex-shrink-0">🔒</span>
                   <input
                     type={showPassword ? 'text' : 'password'}
-                    placeholder={emailMode === 'signin' ? 'Password' : 'Create Password (min 6 chars)'}
+                    placeholder={emailMode === 'signin' ? 'Password' : 'Create a password (at least 12 characters)'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="bg-transparent text-gray-800 placeholder-gray-400 outline-none text-xs sm:text-sm w-full"
@@ -507,51 +752,25 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                   {loading ? (
                     <>
                       <Loader2 size={16} className="animate-spin" />
-                      <span>Verifying credentials...</span>
+                      <span>{emailMode === 'signin' ? 'Signing in…' : 'Creating your account…'}</span>
                     </>
                   ) : emailMode === 'signin' ? (
-                    'Sign In with Email'
+                    'Sign in'
                   ) : (
-                    'Create Corporate Account'
+                    'Create account'
                   )}
                 </button>
 
-                {/* Toggle sign in / sign up */}
-                <p className="text-xs text-gray-500 text-center pt-2">
-                  {emailMode === 'signin' ? (
-                    <>
-                      Don’t have an account?{' '}
-                      <button
-                        type="button"
-                        onClick={() => { setEmailMode('signup'); setError(null); }}
-                        className="text-blue-600 hover:underline font-semibold"
-                      >
-                        Register
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      Already registered?{' '}
-                      <button
-                        type="button"
-                        onClick={() => { setEmailMode('signin'); setError(null); }}
-                        className="text-blue-600 hover:underline font-semibold"
-                      >
-                        Sign in
-                      </button>
-                    </>
-                  )}
-                </p>
               </form>
             )}
 
             {/* ── METHOD 2: MOBILE OTP ───────────────────────────── */}
-            {authMethod === 'mobile' && (
+            {authMethod === 'mobile' && mobileOffered && (
               <div className="w-full mt-5">
                 {mobileStep === 'phone' ? (
                   <form onSubmit={handleSendMobileOtp} className="space-y-3.5">
                     <p className="text-xs text-gray-500">
-                      Enter your registered corporate mobile number to receive a 6-digit verification code.
+                      Enter your mobile number with its country code.
                     </p>
 
                     <div className="flex items-center w-full border border-gray-300 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition-all h-11 rounded-full overflow-hidden px-3 gap-2">
@@ -592,11 +811,11 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                       {loading ? (
                         <>
                           <Loader2 size={16} className="animate-spin" />
-                          <span>Dispatching OTP...</span>
+                          <span>Sending the code…</span>
                         </>
                       ) : (
                         <>
-                          <span>Send 6-Digit OTP</span>
+                          <span>Send me a code</span>
                           <ArrowRight size={15} />
                         </>
                       )}
@@ -605,10 +824,10 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                 ) : (
                   <form onSubmit={handleVerifyMobileOtp} className="space-y-3.5">
                     <div className="flex items-center justify-between text-xs text-gray-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                      <span>{codeOnScreen ? 'Verifying' : 'Code sent to'} <strong>{countryCode} {mobileNumber}</strong></span>
+                      <span>Code sent to <strong>{countryCode} {mobileNumber}</strong></span>
                       <button
                         type="button"
-                        onClick={() => { setMobileStep('phone'); setCodeOnScreen(null); }}
+                        onClick={() => setMobileStep('phone')}
                         className="text-blue-600 hover:underline flex items-center gap-1 font-semibold"
                       >
                         <Edit2 size={12} />
@@ -616,31 +835,9 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                       </button>
                     </div>
 
-                    {/* No SMS service is connected on this deployment, so the
-                        code is shown here rather than leaving the visitor
-                        waiting for a text that is never sent. */}
-                    {codeOnScreen && (
-                      <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-1.5">
-                        <p className="leading-relaxed">
-                          No SMS service is connected to this preview, so no text was sent.
-                          Your code is:
-                        </p>
-                        <div className="flex items-center justify-between gap-2">
-                          <strong className="font-mono text-base tracking-[0.3em] text-amber-900">{codeOnScreen}</strong>
-                          <button
-                            type="button"
-                            onClick={() => setOtpCode(codeOnScreen)}
-                            className="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded text-[11px] font-semibold flex-shrink-0"
-                          >
-                            Fill it in
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
                     <div>
                       <label className="text-xs font-semibold text-gray-700 block mb-1">
-                        Enter 6-Digit Verification Code
+                        Enter the 6-digit code
                       </label>
                       <input
                         type="text"
@@ -666,7 +863,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                           className="text-blue-600 hover:underline font-semibold flex items-center gap-1"
                         >
                           <RefreshCw size={12} />
-                          <span>Resend OTP</span>
+                          <span>Send it again</span>
                         </button>
                       )}
                     </div>
@@ -682,10 +879,10 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                       {loading ? (
                         <>
                           <Loader2 size={16} className="animate-spin" />
-                          <span>Verifying OTP code...</span>
+                          <span>Checking the code…</span>
                         </>
                       ) : (
-                        'Verify & Sign In'
+                        'Confirm and sign in'
                       )}
                     </button>
                   </form>
@@ -697,7 +894,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                 One button, and only where the operator has configured a client
                 ID. Google's own SDK can render a second button of its own, so
                 this page never asks it to. */}
-            {GOOGLE_CLIENT_ID && (
+            {googleOffered && (
             <div className="w-full my-4">
               <div className="flex items-center gap-3 w-full my-3">
                 <div className="w-full h-px bg-gray-200"></div>
@@ -745,17 +942,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
             </div>
             )}
 
-            {/* Where the visitor's inventory is actually going to be kept.
-                Shown only once the probe has answered, and only when there is
-                no server, so it never states something that is not the case. */}
-            {hasServer === false && (
-              <div className="w-full mt-3 p-3 bg-slate-50 border border-slate-200 rounded-2xl text-[11px] text-slate-600 leading-relaxed">
-                <strong className="text-slate-800">This is the browser trial.</strong>{' '}
-                Your account and your inventory are stored in this browser alone —
-                they are not sent anywhere and are not visible to anyone else. Clearing
-                site data removes them. Export your report before you finish.
-              </div>
-            )}
+            </>)}
 
           </div>
         </div>
@@ -771,13 +958,12 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
           <div className="bg-white rounded-2xl shadow-xl border border-gray-200 p-6 max-w-sm w-full">
             <h3 className="text-base font-bold text-gray-900 mb-1">Can&apos;t sign in?</h3>
             <p className="text-xs text-gray-600 leading-relaxed mb-3">
-              Password reset by email is not available yet — this preview has no
-              mail service connected, so no reset link can reach you.
+              Password reset by email is not available yet: no mail service is
+              connected, so no reset link can reach you.
             </p>
             <p className="text-xs text-gray-600 leading-relaxed mb-4">
-              Your account is held in this browser only. If the password is lost,
-              register again with a different email address, or sign in with your
-              mobile number instead.
+              Ask your administrator to reset it. They can set a one-time password
+              that you change the first time you sign in.
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -786,13 +972,6 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                 className="px-4 py-2 text-xs font-medium text-gray-600 hover:bg-gray-100 rounded-full"
               >
                 Close
-              </button>
-              <button
-                type="button"
-                onClick={() => { setForgotOpen(false); setAuthMethod('mobile'); setError(null); }}
-                className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-full"
-              >
-                Use mobile number
               </button>
             </div>
           </div>

@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { authController } from '../controllers/auth.controller';
 import { authRateLimiter } from '../middleware/rateLimiter';
+import { requireAuth } from '../middleware/requireAuth';
+import { env } from '../config/env';
 
 const router = Router();
 
@@ -11,7 +13,7 @@ router.post('/signup', authRateLimiter, authController.signup);
 router.post('/login', authRateLimiter, authController.login);
 
 // POST /api/v1/auth/google - Official Google Sign-In & Verification
-router.post('/google', authController.googleAuth);
+router.post('/google', authRateLimiter, authController.googleAuth);
 
 // POST /api/v1/auth/mobile/send-otp - Dispatch 6-digit numeric OTP
 router.post('/mobile/send-otp', authRateLimiter, authController.sendMobileOtp);
@@ -20,12 +22,26 @@ router.post('/mobile/send-otp', authRateLimiter, authController.sendMobileOtp);
 router.post('/mobile/verify-otp', authRateLimiter, authController.verifyMobileOtp);
 
 // GET /api/v1/auth/me - Validate current session token
+// GET /api/v1/auth/status - which sign-in methods this server really offers.
+// The website shows only these. Phone sign-in is off until an SMS provider is
+// connected: without one a code cannot be delivered, so it would verify nothing.
+router.get('/status', (_req, res) => {
+  res.json({
+    success: true,
+    methods: { email: true, google: Boolean(env.GOOGLE_CLIENT_ID), mobile: false },
+  });
+});
+
 router.get('/me', authController.me);
 
 // POST /api/v1/auth/logout - Invalidate session
 router.post('/logout', authController.logout);
 
-// GET /api/v1/auth/demo-accounts - Helper for demonstration / testing
-router.get('/demo-accounts', authController.getDemoAccounts);
+// Account self-service. Each one acts only on the signed-in account.
+router.patch('/me', requireAuth, authController.updateProfile);
+router.post('/change-password', requireAuth, authRateLimiter, authController.changePassword);
+router.post('/logout-everywhere', requireAuth, authController.logoutEverywhere);
+router.delete('/me', requireAuth, authRateLimiter, authController.deleteAccount);
+
 
 export default router;
