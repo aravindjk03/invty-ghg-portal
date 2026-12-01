@@ -487,7 +487,7 @@ export async function forcePasswordReset(userId: string): Promise<string> {
   const bytes = crypto.randomBytes(20);
   const temporary = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
   const { hash, salt } = dbService.hashPassword(temporary);
-  await db().run('UPDATE users SET password_hash = ?, salt = ?, updated_at = ? WHERE id = ?', hash, salt, now(), userId);
+  await db().run('UPDATE users SET password_hash = ?, salt = ?, must_change_password = 1, updated_at = ? WHERE id = ?', hash, salt, now(), userId);
   await endSessions(userId);
   await dbService.clearLoginFailures((await dbService.findUserById(userId))?.email ?? '');
   return temporary;

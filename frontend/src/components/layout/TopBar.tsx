@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useGHG } from '../../context/GHGContext';
+import { authService } from '../../services/authService';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import {
@@ -406,6 +407,17 @@ export const TopBar: React.FC<TopBarProps> = ({ currentPage, onNavigate }) => {
                 <span className="hidden xl:inline truncate">{boundaryApproach}</span>
               </span>
             </div>
+          )}
+
+          {/* ── BROWSER TRIAL BADGE: where this inventory actually lives ── */}
+          {currentUser && authService.isTrialSession() && (
+            <span
+              className="flex items-center text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full mr-1.5 flex-shrink-0 whitespace-nowrap"
+              title="Browser trial: no account. Your inventory is stored in this browser only; clearing site data deletes it. Export a backup."
+            >
+              <span className="hidden sm:inline">Stored in this browser only</span>
+              <span className="sm:hidden">Browser only</span>
+            </span>
           )}
 
           {/* ── RIGHT ACTIONS ─────────────────────────────────── */}

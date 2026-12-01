@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useGHG } from '../context/GHGContext';
-import { authService } from '../services/authService';
+import { authService, TRIAL_DELETE_WORD } from '../services/authService';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
@@ -78,11 +78,14 @@ export const AccountCard: React.FC = () => {
 
   if (!currentUser) return null;
 
+  const trial = authService.isTrialSession();
   const identifier = currentUser.email && !currentUser.email.endsWith('@invty-auth.local')
     ? currentUser.email
     : currentUser.phone ?? currentUser.email;
-  const hasPassword = (currentUser.authProvider ?? 'email') === 'email';
-  const trial = authService.isTrialSession();
+  // A browser trial has no password at all; only a server email account does.
+  const hasPassword = !trial && (currentUser.authProvider ?? 'email') === 'email';
+  // What the visitor types to confirm deletion.
+  const confirmWord = trial ? TRIAL_DELETE_WORD : identifier;
 
   const run = async (work: () => Promise<void>, setBusy: (busy: boolean) => void) => {
     setBusy(true);
@@ -201,8 +204,11 @@ export const AccountCard: React.FC = () => {
       </div>
 
       <p className="text-[11px] text-brand-muted mt-3">
-        Signed in as <strong className="text-brand-heading">{identifier}</strong>
-        {trial && ' · this account is stored in this browser only'}
+        {trial ? (
+          <>Browser trial (no account), stored in this browser only</>
+        ) : (
+          <>Signed in as <strong className="text-brand-heading">{identifier}</strong></>
+        )}
       </p>
 
       {/* Password */}
@@ -261,22 +267,22 @@ export const AccountCard: React.FC = () => {
         ) : (
           <div className="rounded-lg border border-red-200 bg-red-50/60 p-4">
             <p className="text-xs text-red-900 leading-relaxed mb-3">
-              This removes your account{trial ? ' from this browser' : ' and everything stored with it on the server'}.
+              This removes your {trial ? 'trial profile from this browser' : 'account and everything stored with it on the server'}.
               It cannot be undone.{' '}
               {trial && 'Your inventory stays in this browser until you clear it in the section below. '}
-              Type <strong>{identifier}</strong> to confirm.
+              Type <strong>{confirmWord}</strong> to confirm.
             </p>
             <div className="flex flex-col sm:flex-row gap-2">
               <Input
                 value={confirmDelete}
                 onChange={(e) => setConfirmDelete(e.target.value)}
-                placeholder={identifier}
+                placeholder={confirmWord}
               />
               <Button
                 variant="danger"
                 size="sm"
                 onClick={deleteAccount}
-                disabled={deleting || confirmDelete.trim().toLowerCase() !== identifier.toLowerCase()}
+                disabled={deleting || confirmDelete.trim().toLowerCase() !== (confirmWord ?? '').toLowerCase()}
               >
                 {deleting ? 'Deleting…' : 'Delete account'}
               </Button>

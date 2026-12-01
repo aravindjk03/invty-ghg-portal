@@ -176,6 +176,7 @@ export function sqliteMigrate(db: any): void {
     add('status', "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active';");
     add('last_login_at', 'ALTER TABLE users ADD COLUMN last_login_at TEXT;');
     add('suspended_reason', 'ALTER TABLE users ADD COLUMN suspended_reason TEXT;');
+    add('must_change_password', 'ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;');
   } catch (err) {
     console.warn('[IINVTY DB] Schema migration check notice:', err);
   }
@@ -195,6 +196,7 @@ export const POSTGRES_SCHEMA = `
         status TEXT NOT NULL DEFAULT 'active',
         last_login_at TEXT,
         suspended_reason TEXT,
+        must_change_password INTEGER NOT NULL DEFAULT 0,
         password_hash TEXT NOT NULL,
         salt TEXT NOT NULL,
         name TEXT NOT NULL,
@@ -348,4 +350,7 @@ export const POSTGRES_SCHEMA = `
         prev_hash TEXT NOT NULL,
         hash TEXT NOT NULL
       );
+
+      -- Columns added after the first release, for databases created before them.
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password INTEGER NOT NULL DEFAULT 0;
 `;

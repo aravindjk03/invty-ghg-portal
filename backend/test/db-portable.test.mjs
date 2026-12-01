@@ -22,7 +22,7 @@ test('the Postgres schema splits into single statements for the HTTPS driver', (
   const parts = splitStatements(POSTGRES_SCHEMA);
   assert.ok(parts.length >= 20, `only ${parts.length} statements`);
   for (const p of parts) {
-    assert.match(p, /^CREATE (TABLE|INDEX|UNIQUE INDEX) IF NOT EXISTS/);
+    assert.match(p, /^(CREATE (TABLE|INDEX|UNIQUE INDEX) IF NOT EXISTS|ALTER TABLE \w+ ADD COLUMN IF NOT EXISTS)/);
     assert.ok(!p.includes(';') && !/^\s*--/m.test(p));
   }
 });

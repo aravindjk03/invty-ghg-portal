@@ -58,6 +58,17 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return;
   }
 
+  // An account holding a one-time password (the first administrator, or a
+  // reset done from the operations console) can do one thing: replace it.
+  if (session.user.mustChangePassword && !/\/auth\/(change-password|logout)(\?|$)/.test(req.originalUrl)) {
+    res.status(403).json({
+      success: false,
+      error: { code: 'PASSWORD_CHANGE_REQUIRED', message: 'Set a new password before continuing.' },
+      timestamp: new Date().toISOString(),
+    });
+    return;
+  }
+
   req.user = session.user;
   next();
 }

@@ -361,7 +361,12 @@ export const GHGProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // authLoading is true only during the initial async session verification
   const hasStoredToken = Boolean(authService.getToken());
   const [authLoading, setAuthLoading] = useState<boolean>(hasStoredToken);
-  const [currentUser, setCurrentUser] = useState<User | null>(() => authService.getStoredUser());
+  // An account that still has to set its own password is not let in; it signs
+  // in again and the sign-in page asks for the new password first.
+  const [currentUser, setCurrentUser] = useState<User | null>(() => {
+    const stored = authService.getStoredUser();
+    return stored?.mustChangePassword ? null : stored;
+  });
   // The organisation the inventory is for. Typing it into Settings used to be
   // lost on reload, which put a mobile-OTP account's "My Organization" back on
   // the report cover.
@@ -528,7 +533,10 @@ export const GHGProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     authService.verifySession().then((user) => {
-      if (user) {
+      if (user?.mustChangePassword) {
+        authService.clearSession();
+        setCurrentUser(null);
+      } else if (user) {
         setCurrentUser(user);
         if (user.companyName) {
           setCompanyName(user.companyName);

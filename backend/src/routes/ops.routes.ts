@@ -107,7 +107,7 @@ async function target(req: Request, res: Response) {
 
 router.post('/users/:id/suspend', SECURITY, async (req, res) => {
   const parsed = reasonSchema.safeParse(req.body);
-  if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', parsed.error.errors[0]?.message ?? 'Give a reason.');
+  if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Give a reason.');
   const user = await target(req, res);
   if (!user) return undefined;
   if (user.id === req.user!.id) return fail(res, 409, 'SELF', 'You cannot suspend your own account.');

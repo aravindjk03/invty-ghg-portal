@@ -16,6 +16,8 @@ export interface UserRecord {
   status?: 'active' | 'suspended';
   last_login_at?: string | null;
   suspended_reason?: string | null;
+  /** 1 when the account holds a one-time password that must be replaced before anything else. */
+  must_change_password?: number | boolean | null;
   avatar_url?: string | null;
   auth_provider?: string;
   created_at: string;
@@ -79,6 +81,8 @@ export interface SafeUser {
   createdAt: string;
   /** 'suspended' accounts are refused at sign-in and on every request. */
   status?: 'active' | 'suspended';
+  /** The account signed in with a one-time password and must set its own before doing anything else. */
+  mustChangePassword?: boolean;
 }
 
 export interface AuditBlockRow {
@@ -105,6 +109,16 @@ export function normalisePhone(phone: string): string {
   if (digits.length < 8 || digits.length > 15) return '';
   return hasPlus ? `+${digits}` : digits;
 }
+
+/** Sample accounts for development and tests. Neutral names, labelled as samples. */
+const SAMPLE_ACCOUNTS: Array<Pick<UserRecord, 'id' | 'email' | 'name' | 'company_name' | 'role'>> = [
+  { id: 'usr-sample-admin', email: 'admin@example.com', name: 'Sample Administrator', company_name: 'Sample Company (demo data)', role: 'ADMIN' },
+  { id: 'usr-sample-analyst', email: 'analyst@example.com', name: 'Sample Analyst', company_name: 'Sample Company (demo data)', role: 'ESG_ANALYST' },
+];
+
+/** Ids and emails of accounts seeded by earlier versions with published passwords. */
+const RETIRED_SEED_IDS = ['usr-admin-invty-001', 'usr-demo-lead-002'];
+const RETIRED_SEED_EMAILS = ['admin@invty.com', 'demo@company.com'];
 
 class DatabaseService {
   private _db: Db | null = null;
@@ -169,7 +183,7 @@ class DatabaseService {
       this._db = lite;
     }
     await this.seedDefaultUsers();
-    await this.renameDemoAdmin();
+    await this.retireExposedSeedAccounts();
   }
 
   /** Runs fn under a lock named key, in one transaction (see Db.serial). */
@@ -238,63 +252,72 @@ class DatabaseService {
   /**
    * Accounts an empty database starts with.
    *
-   * This had no environment guard. On any fresh production database it
-   * created admin@invty.com with the password IINVTY@2026 and the ADMIN role,
-   * and demo@company.com with Demo@1234 — both passwords sitting in a public
-   * GitHub repository. Anyone who read the source owned the deployment.
+   * Production: nothing, unless ADMIN_EMAIL is set; then one administrator with
+   * a random one-time password printed once to the server log, which must be
+   * changed at first sign-in (see seedProductionAdmin).
    *
-   * It is worse than a one-off mistake on a host whose disk is ephemeral:
-   * the table is empty again after every restart, so the known-password admin
-   * came back even if someone had changed it.
-   *
-   * In production nothing is seeded unless ADMIN_EMAIL is set, and then the
-   * password is random and printed once to the server log for the operator to
-   * collect and change. Outside production the demo accounts stay, because
-   * that is what they are for.
+   * Elsewhere: two sample accounts, and only when IINVTY_SEED_DEMO_PASSWORD is
+   * set. There is no password in this file: whoever runs the server chooses
+   * it (the test suite generates a random one per run). Seeded accounts used
+   * to carry fixed passwords published in this repository; those passwords
+   * are in Git history and must be treated as known to anyone
+   * (see retireExposedSeedAccounts).
    */
   private async seedDefaultUsers(): Promise<void> {
-        const result = await this.db.get('SELECT COUNT(*) as count FROM users') as { count: number };
-    if (!result || result.count !== 0) return;
+    const result = await this.db.get('SELECT COUNT(*) as count FROM users') as { count: number };
+    if (!result || Number(result.count) !== 0) return;
 
     if (process.env.NODE_ENV === 'production') {
       await this.seedProductionAdmin();
       return;
     }
 
-    {
-      console.log('[IINVTY DB] Seeding initial enterprise demonstration accounts...');
-
-      const adminCreds = this.hashPassword('IINVTY@2026');
+    const password = (process.env.IINVTY_SEED_DEMO_PASSWORD || '').trim();
+    if (!password) return;
+    if (password.length < 12) {
+      console.warn('[IINVTY DB] IINVTY_SEED_DEMO_PASSWORD is shorter than 12 characters; no sample accounts were created.');
+      return;
+    }
+    const now = new Date().toISOString();
+    for (const sample of SAMPLE_ACCOUNTS) {
+      const creds = this.hashPassword(password);
       await this.createUser({
-        id: 'usr-admin-invty-001',
-        email: 'admin@invty.com',
-        phone: '+919876543210',
-        password_hash: adminCreds.hash,
-        salt: adminCreds.salt,
-        name: 'IINVTY Enterprise Admin',
-        company_name: 'IINVTY Sustainability Systems',
-        role: 'ADMIN',
-        auth_provider: 'email',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        ...sample, password_hash: creds.hash, salt: creds.salt, auth_provider: 'email', created_at: now, updated_at: now,
       });
+    }
+    console.log(`[IINVTY DB] Sample accounts created (${SAMPLE_ACCOUNTS.map((a) => a.email).join(', ')}) with the password from IINVTY_SEED_DEMO_PASSWORD.`);
+  }
 
-      const demoCreds = this.hashPassword('Demo@1234');
-      await this.createUser({
-        id: 'usr-demo-lead-002',
-        email: 'demo@company.com',
-        phone: '+919123456780',
-        password_hash: demoCreds.hash,
-        salt: demoCreds.salt,
-        name: 'Rajesh Sharma',
-        company_name: 'Tata Heavy Engineering Ltd',
-        role: 'ESG_ANALYST',
-        auth_provider: 'email',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      });
-
-      console.log('[IINVTY DB] Demo accounts created: admin@invty.com & demo@company.com');
+  /**
+   * Accounts an earlier version seeded with fixed passwords that are public in
+   * this repository's history. On a production database they are suspended,
+   * given a random password and signed out everywhere, once, and the event
+   * is logged. Matched by the fixed ids and emails those versions used, so no
+   * password needs to appear in the code to find them.
+   */
+  private async retireExposedSeedAccounts(): Promise<void> {
+    if (process.env.NODE_ENV !== 'production') return;
+    const rows = await this.db.all<{ id: string; email: string; status: string | null }>(
+      `SELECT id, email, status FROM users WHERE id IN (${RETIRED_SEED_IDS.map(() => '?').join(',')})
+         OR lower(email) IN (${RETIRED_SEED_EMAILS.map(() => '?').join(',')})`,
+      ...RETIRED_SEED_IDS, ...RETIRED_SEED_EMAILS,
+    );
+    for (const row of rows) {
+      const { hash, salt } = this.hashPassword(crypto.randomBytes(32).toString('hex'));
+      const now = new Date().toISOString();
+      await this.db.run(
+        "UPDATE users SET password_hash = ?, salt = ?, status = 'suspended', suspended_reason = ?, updated_at = ? WHERE id = ?",
+        hash, salt, 'Seeded with a password published in the source code; retired automatically.', now, row.id,
+      );
+      const ended = await this.db.run('DELETE FROM sessions WHERE user_id = ?', row.id);
+      const wasActive = row.status !== 'suspended';
+      if (wasActive || ended.changes > 0) {
+        console.warn(`[IINVTY DB] Retired the seeded account ${row.email}: suspended, password replaced, ${ended.changes} session(s) ended.`);
+        await this.db.run(
+          `INSERT INTO security_events (at, type, severity, user_id, subject, detail) VALUES (?, 'account.seed_retired', 'high', ?, ?, ?)`,
+          now, row.id, row.email.toLowerCase(), JSON.stringify({ sessionsEnded: ended.changes }),
+        );
+      }
     }
   }
 
@@ -331,6 +354,7 @@ class DatabaseService {
       created_at: now,
       updated_at: now,
     });
+    await this.db.run('UPDATE users SET must_change_password = 1 WHERE lower(email) = ?', email);
 
     console.log(
       `\n[IINVTY DB] Created the administrator account ${email}.`
@@ -358,28 +382,6 @@ class DatabaseService {
       user.updated_at);
 
     return this.toSafeUser(user);
-  }
-
-  // The company is IINVTY (formerly written INVTY). Databases seeded before the rename
-  // still hold the old demo admin name and password; update them in place without
-  // touching any other account, or a password the admin has already changed.
-  private async renameDemoAdmin(): Promise<void> {
-    try {
-      const admin = await this.findUserByEmail('admin@invty.com');
-      if (!admin) return;
-      const now = new Date().toISOString();
-      // Deliberately no password rewrite here. This used to notice the old
-      // demo password and replace it with the newer published one, which put
-      // a credential from the public repository back onto a live account.
-      // Outside production the seeder sets it; in production nothing should
-      // move an account's password but its owner.
-      await this.db.run(
-        "UPDATE users SET name = 'IINVTY Enterprise Admin', company_name = 'IINVTY Sustainability Systems', updated_at = ? " +
-        "WHERE id = ? AND name = 'INVTY Enterprise Admin' AND company_name = 'INVTY Sustainability Systems'"
-      , now, admin.id);
-    } catch (err) {
-      console.warn('[IINVTY DB] Demo admin rename notice:', err);
-    }
   }
 
   public async findUserByEmail(email: string): Promise<UserRecord | null> {
@@ -708,7 +710,7 @@ class DatabaseService {
     const row = await this.db.get(`
       SELECT s.token, s.user_id, s.created_at as session_created_at, s.expires_at,
              u.id, u.email, u.phone, u.name, u.company_name, u.role, u.avatar_url, u.auth_provider, u.created_at,
-             u.status
+             u.status, u.must_change_password
       FROM sessions s
       JOIN users u ON s.user_id = u.id
       WHERE s.token = ?
@@ -739,6 +741,7 @@ class DatabaseService {
         authProvider: row.auth_provider,
         createdAt: row.created_at,
         status: row.status === 'suspended' ? 'suspended' : 'active',
+        mustChangePassword: Number(row.must_change_password ?? 0) === 1,
       },
     };
   }
@@ -771,7 +774,7 @@ class DatabaseService {
   /** Sets a new password and signs every other device out. */
   public async changePassword(userId: string, newPassword: string, keepToken: string): Promise<void> {
     const { hash, salt } = this.hashPassword(newPassword);
-    await this.db.run('UPDATE users SET password_hash = ?, salt = ?, updated_at = ? WHERE id = ?', hash, salt, new Date().toISOString(), userId);
+    await this.db.run('UPDATE users SET password_hash = ?, salt = ?, must_change_password = 0, updated_at = ? WHERE id = ?', hash, salt, new Date().toISOString(), userId);
     // A password is usually changed because the old one may be known. Any
     // session opened with it must not outlive it.
     await this.db.run('DELETE FROM sessions WHERE user_id = ? AND token != ?', userId, keepToken);
@@ -803,6 +806,7 @@ class DatabaseService {
       authProvider: user.auth_provider || 'email',
       createdAt: user.created_at,
       status: user.status === 'suspended' ? 'suspended' : 'active',
+      mustChangePassword: Number(user.must_change_password ?? 0) === 1,
     };
   }
 }

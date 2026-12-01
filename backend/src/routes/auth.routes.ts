@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authController } from '../controllers/auth.controller';
 import { authRateLimiter } from '../middleware/rateLimiter';
 import { requireAuth } from '../middleware/requireAuth';
+import { env } from '../config/env';
 
 const router = Router();
 
@@ -21,6 +22,16 @@ router.post('/mobile/send-otp', authRateLimiter, authController.sendMobileOtp);
 router.post('/mobile/verify-otp', authRateLimiter, authController.verifyMobileOtp);
 
 // GET /api/v1/auth/me - Validate current session token
+// GET /api/v1/auth/status - which sign-in methods this server really offers.
+// The website shows only these. Phone sign-in is off until an SMS provider is
+// connected: without one a code cannot be delivered, so it would verify nothing.
+router.get('/status', (_req, res) => {
+  res.json({
+    success: true,
+    methods: { email: true, google: Boolean(env.GOOGLE_CLIENT_ID), mobile: false },
+  });
+});
+
 router.get('/me', authController.me);
 
 // POST /api/v1/auth/logout - Invalidate session
@@ -32,7 +43,5 @@ router.post('/change-password', requireAuth, authRateLimiter, authController.cha
 router.post('/logout-everywhere', requireAuth, authController.logoutEverywhere);
 router.delete('/me', requireAuth, authRateLimiter, authController.deleteAccount);
 
-// GET /api/v1/auth/demo-accounts - Helper for demonstration / testing
-router.get('/demo-accounts', authController.getDemoAccounts);
 
 export default router;

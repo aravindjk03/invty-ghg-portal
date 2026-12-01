@@ -160,7 +160,7 @@ export const authController = {
           success: false,
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Invalid input data',
+            message: parsed.error.issues[0]?.message || 'Invalid input data',
             details: parsed.error.format(),
           },
         });
@@ -230,7 +230,7 @@ export const authController = {
           success: false,
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Email and password required',
+            message: parsed.error.issues[0]?.message || 'Email and password required',
           },
         });
         return;
@@ -320,7 +320,7 @@ export const authController = {
           success: false,
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Valid mobile phone number required',
+            message: parsed.error.issues[0]?.message || 'Valid mobile phone number required',
           },
         });
         return;
@@ -394,7 +394,7 @@ export const authController = {
           success: false,
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Phone and 6-digit OTP code required',
+            message: parsed.error.issues[0]?.message || 'Phone and 6-digit OTP code required',
           },
         });
         return;
@@ -586,7 +586,7 @@ export const authController = {
     if (!parsed.success) {
       res.status(400).json({
         success: false,
-        error: { code: 'VALIDATION_ERROR', message: parsed.error.errors[0]?.message || 'Invalid profile details.' },
+        error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message || 'Invalid profile details.' },
       });
       return;
     }
@@ -601,7 +601,7 @@ export const authController = {
     if (!parsed.success) {
       res.status(400).json({
         success: false,
-        error: { code: 'VALIDATION_ERROR', message: parsed.error.errors[0]?.message || 'Invalid password.' },
+        error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message || 'Invalid password.' },
       });
       return;
     }
@@ -659,44 +659,4 @@ export const authController = {
     res.status(200).json({ success: true, message: 'Your account and everything stored with it have been deleted.' });
   },
 
-  getDemoAccounts: (_req: Request, res: Response) => {
-    // Seeded credentials are a development convenience. In production this
-    // endpoint does not exist, so the passwords never leave the server.
-    if (env.NODE_ENV === 'production') {
-      res.status(404).json({
-        success: false,
-        error: { code: 'NOT_FOUND', message: 'Demo accounts are not available.' },
-        timestamp: new Date().toISOString(),
-      });
-      return;
-    }
-    res.status(200).json({
-      success: true,
-      accounts: [
-        {
-          type: 'email',
-          email: 'admin@invty.com',
-          password: 'IINVTY@2026',
-          name: 'IINVTY Enterprise Admin',
-          company: 'IINVTY Sustainability Systems',
-          role: 'ADMIN',
-        },
-        {
-          type: 'email',
-          email: 'demo@company.com',
-          password: 'Demo@1234',
-          name: 'Rajesh Sharma',
-          company: 'Tata Heavy Engineering Ltd',
-          role: 'ESG_ANALYST',
-        },
-        {
-          type: 'mobile',
-          phone: '+919876543210',
-          name: 'IINVTY Enterprise Admin',
-          company: 'IINVTY Sustainability Systems',
-          role: 'ADMIN',
-        },
-      ],
-    });
-  },
 };

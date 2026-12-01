@@ -15,7 +15,11 @@ const backendDir = path.resolve(__dirname, '../..');
 const repoDir = path.resolve(backendDir, '..');
 // Tests never read the repo-level files: they hold the real Neon database, and
 // a test run must not write to it. Tests pass DATABASE_URL explicitly when wanted.
-const envFiles = process.env.NODE_ENV === 'test'
+// IINVTY_NO_ENV_FILES=1 reads no file at all: the test suite sets it when it
+// starts a server in production mode, so that run cannot pick up the real database.
+const envFiles = process.env.IINVTY_NO_ENV_FILES === '1'
+  ? []
+  : process.env.NODE_ENV === 'test'
   ? [path.join(backendDir, '.env')]
   : [path.join(backendDir, '.env'), path.join(repoDir, '.env.local'), path.join(repoDir, '.env')];
 dotenv.config({ path: envFiles, quiet: true } as dotenv.DotenvConfigOptions);
@@ -28,10 +32,10 @@ const DEV_JWT_SECRET = 'invty-dev-only-jwt-secret-change-me-before-deploying';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  PORT: z.string().transform((val) => parseInt(val, 10)).default('5000'),
+  PORT: z.string().transform((val) => parseInt(val, 10)).prefault('5000'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
-  RATE_LIMIT_WINDOW_MS: z.string().transform((val) => parseInt(val, 10)).default('900000'),
-  RATE_LIMIT_MAX_REQUESTS: z.string().transform((val) => parseInt(val, 10)).default('200'),
+  RATE_LIMIT_WINDOW_MS: z.string().transform((val) => parseInt(val, 10)).prefault('900000'),
+  RATE_LIMIT_MAX_REQUESTS: z.string().transform((val) => parseInt(val, 10)).prefault('200'),
   API_SECRET_KEY: z.string().min(16).default('invty_secure_dev_key_2026_ghg_protocol'),
 
   // Auth
@@ -40,7 +44,7 @@ const envSchema = z.object({
   /** Google OAuth client id. Sign-in with Google is disabled when unset. */
   GOOGLE_CLIENT_ID: z.string().optional(),
   /** Minimum password length accepted at registration. */
-  MIN_PASSWORD_LENGTH: z.string().transform((v) => parseInt(v, 10)).default('12'),
+  MIN_PASSWORD_LENGTH: z.string().transform((v) => parseInt(v, 10)).prefault('12'),
   DATA_DIR: z.string().optional(),
   /**
    * The admin site's address(es), comma-separated, e.g. https://ops-x7k2.example.com.

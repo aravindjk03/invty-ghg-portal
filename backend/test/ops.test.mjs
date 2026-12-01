@@ -3,8 +3,8 @@
  *
  *   npm test    (builds first, then node --test)
  *
- * Seeds (development/test only): admin@invty.com (ADMIN) and demo@company.com
- * (ESG_ANALYST). Staff accounts are made by the ADMIN through the console.
+ * Seeds (development/test only, with a password generated for this run):
+ * admin@example.com (ADMIN) and analyst@example.com (ESG_ANALYST). Staff accounts are made by the ADMIN through the console.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +12,10 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+
+// No fixed password anywhere: the sample accounts get a fresh one each run.
+const SAMPLE_PASSWORD = randomBytes(18).toString('base64url');
 
 const PORT = 5600 + Math.floor(Math.random() * 300);
 const BASE = `http://127.0.0.1:${PORT}/api/v1`;
@@ -54,6 +58,7 @@ before(async () => {
       IINVTY_DB_FILE: path.join(dir, 'ops.db'),
       IINVTY_DB_SCHEMA: `t_ops_${process.pid}_${Date.now()}`,
       RATE_LIMIT_MAX_REQUESTS: '100000',
+      IINVTY_SEED_DEMO_PASSWORD: SAMPLE_PASSWORD,
     },
     stdio: 'ignore',
   });
@@ -73,14 +78,14 @@ test('the console refuses anyone who is not staff', async () => {
   assert.equal((await call('GET', '/ops/overview')).status, 401);
   const analyst = await signup('analyst-gate@example.com');
   assert.equal((await call('GET', '/ops/overview', { token: analyst.token })).status, 403);
-  const admin = await login('admin@invty.com', 'IINVTY@2026');
+  const admin = await login('admin@example.com', SAMPLE_PASSWORD);
   const res = await call('GET', '/ops/overview', { token: admin });
   assert.equal(res.status, 200);
   assert.ok(res.body.data.users.total >= 2);
 });
 
 test('roles: OPERATOR reads, SECURITY acts on users, only ADMIN changes roles', async () => {
-  const admin = await login('admin@invty.com', 'IINVTY@2026');
+  const admin = await login('admin@example.com', SAMPLE_PASSWORD);
   const op = await signup('operator@example.com');
   const sec = await signup('security@example.com');
   const victim = await signup('victim@example.com');
@@ -100,7 +105,7 @@ test('roles: OPERATOR reads, SECURITY acts on users, only ADMIN changes roles', 
 });
 
 test('a suspended account is refused at sign-in and on every request', async () => {
-  const admin = await login('admin@invty.com', 'IINVTY@2026');
+  const admin = await login('admin@example.com', SAMPLE_PASSWORD);
   const user = await signup('suspend-me@example.com');
   assert.equal((await call('GET', '/auth/me', { token: user.token })).status, 200);
   await call('POST', `/ops/users/${user.id}/suspend`, { token: admin, body: { reason: 'compromised' } });
@@ -117,7 +122,7 @@ test('failed sign-ins are logged with a masked IP and raise one alert', async ()
   for (let i = 0; i < 11; i++) {
     await call('POST', '/auth/login', { body: { email: 'target@example.com', password: `wrong-${i}` }, ip: '203.0.113.77' });
   }
-  const admin = await login('admin@invty.com', 'IINVTY@2026');
+  const admin = await login('admin@example.com', SAMPLE_PASSWORD);
   const events = await call('GET', '/ops/security?type=auth.login_failed&user=target@example.com', { token: admin });
   assert.ok(events.body.data.total >= 5);
   for (const e of events.body.data.events) {
@@ -132,7 +137,7 @@ test('failed sign-ins are logged with a masked IP and raise one alert', async ()
 });
 
 test('the last ADMIN cannot be demoted, suspended or deleted', async () => {
-  const admin = await login('admin@invty.com', 'IINVTY@2026');
+  const admin = await login('admin@example.com', SAMPLE_PASSWORD);
   const me = (await call('GET', '/auth/me', { token: admin })).body.user;
   const demote = await call('PATCH', `/ops/users/${me.id}/role`, { token: admin, body: { role: 'ESG_ANALYST' } });
   assert.equal(demote.status, 409);
@@ -141,7 +146,7 @@ test('the last ADMIN cannot be demoted, suspended or deleted', async () => {
 });
 
 test('console actions are chained and verify', async () => {
-  const admin = await login('admin@invty.com', 'IINVTY@2026');
+  const admin = await login('admin@example.com', SAMPLE_PASSWORD);
   const res = await call('GET', '/ops/admin-actions', { token: admin });
   assert.equal(res.status, 200);
   assert.equal(res.body.data.chainValid, true);
@@ -153,7 +158,7 @@ test('usage is counted per account, by allowed metric only', async () => {
   assert.equal((await call('POST', '/usage', { token: user.token, body: { metric: 'calculation', count: 3 } })).status, 204);
   assert.equal((await call('POST', '/usage', { token: user.token, body: { metric: 'secret_figures' } })).status, 400);
   assert.equal((await call('POST', '/usage', { body: { metric: 'calculation' } })).status, 401);
-  const admin = await login('admin@invty.com', 'IINVTY@2026');
+  const admin = await login('admin@example.com', SAMPLE_PASSWORD);
   const detail = await call('GET', `/ops/users/${user.id}`, { token: admin });
   const calc = detail.body.data.usage.filter((u) => u.metric === 'calculation').reduce((s, u) => s + u.count, 0);
   assert.equal(calc, 3);
@@ -163,7 +168,7 @@ test('usage is counted per account, by allowed metric only', async () => {
 
 test('the security log exports as CSV that a spreadsheet will not execute', async () => {
   await call('POST', '/auth/login', { body: { email: '=cmd@example.com', password: 'x' } });
-  const admin = await login('admin@invty.com', 'IINVTY@2026');
+  const admin = await login('admin@example.com', SAMPLE_PASSWORD);
   const res = await fetch(`${BASE}/ops/security.csv`, { headers: { Authorization: `Bearer ${admin}` } });
   assert.equal(res.status, 200);
   const text = await res.text();
@@ -172,7 +177,7 @@ test('the security log exports as CSV that a spreadsheet will not execute', asyn
 });
 
 test('the cyber team cannot act on an administrator', async () => {
-  const admin = await login('admin@invty.com', 'IINVTY@2026');
+  const admin = await login('admin@example.com', SAMPLE_PASSWORD);
   const me = (await call('GET', '/auth/me', { token: admin })).body.user;
   const sec = await login('security@example.com', 'correct horse battery staple');
   for (const action of ['suspend', 'signout', 'force-reset']) {
@@ -182,7 +187,7 @@ test('the cyber team cannot act on an administrator', async () => {
 });
 
 test('a forced reset hands over a one-time password that works, and the old one does not', async () => {
-  const admin = await login('admin@invty.com', 'IINVTY@2026');
+  const admin = await login('admin@example.com', SAMPLE_PASSWORD);
   const user = await signup('reset-me@example.com');
   const res = await call('POST', `/ops/users/${user.id}/force-reset`, { token: admin });
   assert.equal(res.status, 200);
@@ -200,7 +205,7 @@ test('a forced reset hands over a one-time password that works, and the old one 
 });
 
 test('a flood of refused requests writes a handful of rows, not one per request', async () => {
-  const admin = await login('admin@invty.com', 'IINVTY@2026');
+  const admin = await login('admin@example.com', SAMPLE_PASSWORD);
   const before = (await call('GET', '/ops/security?type=access.invalid_token', { token: admin })).body.data.total;
   await Promise.all(Array.from({ length: 60 }, () =>
     call('GET', '/ops/overview', { token: 'forged-token', ip: '192.0.2.200' })));
