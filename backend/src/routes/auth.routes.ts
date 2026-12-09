@@ -11,7 +11,7 @@ router.post('/signup', authRateLimiter, authController.signup);
 router.post('/login', authRateLimiter, authController.login);
 
 // POST /api/v1/auth/google - Official Google Sign-In & Verification
-router.post('/google', authController.googleAuth);
+router.post('/google', authRateLimiter, authController.googleAuth);
 
 // POST /api/v1/auth/mobile/send-otp - Dispatch 6-digit numeric OTP
 router.post('/mobile/send-otp', authRateLimiter, authController.sendMobileOtp);

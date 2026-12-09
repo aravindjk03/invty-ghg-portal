@@ -61,9 +61,16 @@ async function verifyGoogleToken(
   if (!info.ok) return null;
   const claims = (await info.json()) as Record<string, string | boolean | undefined>;
 
-  // A token minted for another site must not open an account here.
+  // A token minted for another site must not open an account here. This is
+  // checked unconditionally: googleAuth refuses to run without a client ID, so
+  // there is never a configuration in which any Google token is accepted.
   const audience = String(claims.aud ?? claims.azp ?? '');
-  if (env.GOOGLE_CLIENT_ID && audience !== env.GOOGLE_CLIENT_ID) return null;
+  if (!env.GOOGLE_CLIENT_ID || audience !== env.GOOGLE_CLIENT_ID) return null;
+
+  // tokeninfo already rejects expired tokens; this guards against clock skew
+  // on Google's side and against a response shape that omits the check.
+  const expiresAt = Number(claims.exp ?? 0);
+  if (expiresAt && expiresAt * 1000 < Date.now()) return null;
 
   const email = typeof claims.email === 'string' ? claims.email : '';
   const emailVerified = claims.email_verified === true || claims.email_verified === 'true';
@@ -319,6 +326,20 @@ export const authController = {
           error: {
             code: 'VALIDATION_ERROR',
             message: 'Invalid Google authentication parameters',
+          },
+        });
+        return;
+      }
+
+      // Without a client ID the audience of a token cannot be checked, so the
+      // sign-in is refused outright rather than accepting tokens issued to any
+      // other website (which would let that site sign its users in here).
+      if (!env.GOOGLE_CLIENT_ID) {
+        res.status(503).json({
+          success: false,
+          error: {
+            code: 'GOOGLE_NOT_CONFIGURED',
+            message: 'Google sign-in is not set up on this server. Please use your email address or mobile number.',
           },
         });
         return;

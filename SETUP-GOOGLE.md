@@ -37,8 +37,14 @@ The current client ID is already set in `frontend/.env.production` and
 - **Backend (Render):** in the `iinvty-backend` service, **Environment**, set
   `GOOGLE_CLIENT_ID` to the same value and save. The backend checks every Google
   sign-in with Google and rejects tokens issued to any other client.
-- **Running locally:** put `VITE_GOOGLE_CLIENT_ID=<your client id>` in
-  `frontend/.env` and `GOOGLE_CLIENT_ID=<your client id>` in `backend/.env`.
+- **Running locally:** `backend/.env.example` and `frontend/.env.example` already
+  carry the current client ID, so copying them to `.env` turns the button on.
+  If you create a new client ID, change `GOOGLE_CLIENT_ID` in `backend/.env` and
+  `VITE_GOOGLE_CLIENT_ID` in `frontend/.env` to it. The two must match.
+
+The backend refuses every Google sign-in while `GOOGLE_CLIENT_ID` is unset,
+because without it the backend cannot tell a token issued to this site from one
+issued to any other site.
 
 The client ID is public by design (it appears in the page), so it is safe to
 share with whoever deploys the site.
