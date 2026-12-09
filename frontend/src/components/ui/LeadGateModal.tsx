@@ -140,7 +140,7 @@ export const LeadGateModal: React.FC<LeadGateModalProps> = ({
               label="Full Name *"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Rajesh Sharma"
+              placeholder="Your full name"
               required
             />
             <Input
@@ -148,7 +148,7 @@ export const LeadGateModal: React.FC<LeadGateModalProps> = ({
               type="email"
               value={workEmail}
               onChange={(e) => setWorkEmail(e.target.value)}
-              placeholder="e.g. r.sharma@tata-heavy-eng.com"
+              placeholder="name@company.com"
               required
             />
           </div>
@@ -158,7 +158,7 @@ export const LeadGateModal: React.FC<LeadGateModalProps> = ({
               label="Company / Enterprise Legal Name *"
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="e.g. Tata Heavy Engineering Ltd"
+              placeholder="Your company name"
               required
             />
             <Select

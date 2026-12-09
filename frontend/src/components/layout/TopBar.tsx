@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useGHG } from '../../context/GHGContext';
+import { authService } from '../../services/authService';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import {
@@ -18,11 +19,11 @@ import {
   BookOpen,
   LogIn,
   LogOut,
-  Lock,
   Menu,
   X,
   LucideIcon,
   Package,
+  Globe,
   Sprout,
   History,
 } from 'lucide-react';
@@ -56,6 +57,14 @@ const NAV_ITEMS: NavItem[] = [
     gradient: 'linear-gradient(135deg,rgba(13,148,136,0.18),rgba(20,184,166,0.18))',
     activeTextClass: 'text-teal-700',
     activeIconStyle: { color: '#0f766e' },
+  },
+  {
+    icon: Globe,
+    label: 'CBAM',
+    page: 'cbam',
+    gradient: 'linear-gradient(135deg,rgba(37,99,235,0.16),rgba(14,165,233,0.16))',
+    activeTextClass: 'text-sky-700',
+    activeIconStyle: { color: '#0369a1' },
   },
   {
     icon: Flame,
@@ -381,12 +390,7 @@ export const TopBar: React.FC<TopBarProps> = ({ currentPage, onNavigate }) => {
             <div className="hidden lg:flex items-center flex-shrink-0">
               <AnimatedMenuBar activePage={currentPage} onNavigate={onNavigate} />
             </div>
-          ) : (
-            <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg font-semibold flex-shrink-0">
-              <Lock size={11} className="flex-shrink-0" />
-              <span>Sign in required</span>
-            </div>
-          )}
+          ) : null}
 
           {/* ── SPACER (pushes right content to edge) ────────── */}
           <div className="flex-1" />
@@ -405,6 +409,17 @@ export const TopBar: React.FC<TopBarProps> = ({ currentPage, onNavigate }) => {
             </div>
           )}
 
+          {/* ── BROWSER TRIAL BADGE: where this inventory actually lives ── */}
+          {currentUser && authService.isTrialSession() && (
+            <span
+              className="flex items-center text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full mr-1.5 flex-shrink-0 whitespace-nowrap"
+              title="Browser trial: no account. Your inventory is stored in this browser only; clearing site data deletes it. Export a backup."
+            >
+              <span className="hidden sm:inline">Stored in this browser only</span>
+              <span className="sm:hidden">Browser only</span>
+            </span>
+          )}
+
           {/* ── RIGHT ACTIONS ─────────────────────────────────── */}
           <div className="flex items-center gap-1.5 flex-shrink-0">
 
@@ -412,9 +427,18 @@ export const TopBar: React.FC<TopBarProps> = ({ currentPage, onNavigate }) => {
               <>
                 {/* User avatar pill */}
                 <div className="flex items-center gap-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-full pl-1 pr-1 py-1 shadow-[0_1px_2px_0_rgb(15_23_42/0.04)]">
-                  <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-[12px] flex-shrink-0">
-                    {currentUser.name?.charAt(0).toUpperCase() ?? 'U'}
-                  </div>
+                  {currentUser.avatarUrl ? (
+                    <img
+                      src={currentUser.avatarUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="w-7 h-7 rounded-full object-cover flex-shrink-0"
+                    />
+                  ) : (
+                    <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-[12px] flex-shrink-0">
+                      {currentUser.name?.charAt(0).toUpperCase() ?? 'U'}
+                    </div>
+                  )}
                   <div className="hidden 2xl:flex flex-col text-left pr-1" title={currentUser.name}>
                     <span className="text-[12px] font-semibold text-[#0F172A] leading-tight truncate max-w-[90px]">
                       {currentUser.name}
@@ -468,7 +492,9 @@ export const TopBar: React.FC<TopBarProps> = ({ currentPage, onNavigate }) => {
                   {mobileOpen ? <X size={16} /> : <Menu size={16} />}
                 </button>
               </>
-            ) : (
+            ) : currentPage === 'login' ? null : (
+              // On the sign-in page itself a "Sign In" button only repeated
+              // the form beneath it.
               <button
                 type="button"
                 onClick={() => onNavigate('login')}

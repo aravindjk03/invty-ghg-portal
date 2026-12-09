@@ -5,24 +5,36 @@ working time, not calendar time.
 
 ## P0 — do not launch without these
 
-### 1. The demo admin password is on the public login page
-`frontend/src/pages/LoginPage.tsx` shows the seeded accounts, including
-`IINVTY@2026`, to every visitor. Anyone could sign in as an administrator.
+### 1. Seeded accounts with published passwords — DONE (Phase 1, 2026-12)
+Earlier versions seeded an administrator and a demo account with fixed
+passwords written in this repository. Those passwords remain in Git history and
+must be treated as known.
 
-**Fix:** hide the demo panel unless a development flag is set, and change the
-seeded password to a value generated at first start and printed only in the
-server log. **Effort: 1 hour.**
+**Done:** no fixed password anywhere in the code or documents; the demo-accounts
+endpoint is removed; sample accounts exist only outside production and only
+with a password the operator supplies (`IINVTY_SEED_DEMO_PASSWORD`); a
+production start suspends the old seeded accounts, replaces their passwords and
+ends their sessions (`account.seed_retired` in the security log); the first
+administrator's one-time password must be replaced at first sign-in.
+`backend/test/security.test.mjs` checks each of these.
 
-### 2. Known-vulnerable packages in the website
-`npm audit` in `frontend/` reports 3 problems: 1 critical, 1 high, 1 moderate.
-The high one is `xlsx` (SheetJS prototype pollution and a denial-of-service
-pattern) and it has **no fixed version available** on npm; SheetJS moved to its
-own distribution. `dompurify` (via the PDF export path) is also flagged. The
-backend has 3 moderate issues in `express`/`qs`, all fixable by updating.
+### 2. Known-vulnerable packages — MOSTLY DONE (Phase 1, 2026-12)
+**Done:**
+- Backend: `npm audit` reports **0 vulnerabilities**. Express, body-parser, qs,
+  proxy-addr and morgan were updated. zod went to 4.6.7, and the validation code
+  now reads `error.issues`.
+- Website: `xlsx` now comes from SheetJS's official build (0.20.3, from
+  cdn.sheetjs.com, pinned by integrity hash in the lockfile).
+- Website: `jspdf` is 2.5.2 → 4.2.1, `vite` 6.4.3 → 6.4.6, and `vitest`
+  2.1.9 → 4.1.12 (build and test tools only, never shipped to visitors).
 
-**Fix:** update the backend packages; for the website, either take SheetJS from
-its official source or replace the Excel export with CSV, which the app can
-produce without any library. **Effort: 3–4 hours.**
+**Remaining, needs your decision:** the website's `zod` is still 3.25.76. The
+advisory is high: memory exhaustion when validating a very large collection. In
+the website, zod validates saved inventories and server replies, so the effect
+is one visitor's own tab. Moving to zod 4 changes how defaults and transforms
+parse saved data, and saved data formats are on the protected list, so it was
+not changed without approval. **Effort: half a day with saved-data round-trip
+tests.**
 
 ### 3. No backups
 The user database is a SQLite file on the server's disk. On Render's free tier
