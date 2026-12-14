@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { requirePremium } from '../services/planStore';
 import { hasProfile } from '../services/leadService';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -93,6 +94,7 @@ export const ReportPreviewPage: React.FC<ReportPreviewPageProps> = () => {
   };
 
   const executeDownloadXlsx = () => {
+    if (!requirePremium('xlsx')) return;
     exportWorkbook(
       report,
       { scope1: scope1Entries, scope2: scope2Entries, scope3: scope3Entries },
@@ -102,6 +104,7 @@ export const ReportPreviewPage: React.FC<ReportPreviewPageProps> = () => {
   };
 
   const gated = (action: 'print' | 'xlsx') => {
+    if (action === 'xlsx' && !requirePremium('xlsx')) return;
     if (!hasProfile()) {
       setPendingAction(action);
       setLeadGateOpen(true);

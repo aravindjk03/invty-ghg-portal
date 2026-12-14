@@ -20,7 +20,11 @@ app.set('trust proxy', 1);
 app.use(helmetMiddleware);
 app.use(corsMiddleware);
 app.use(globalRateLimiter);
-app.use(express.json({ limit: '1mb' }));
+// The company inventory is saved whole (up to 2 MB of text, checked in the
+// route); everything else stays at 1 MB.
+const jsonSmall = express.json({ limit: '1mb' });
+const jsonInventory = express.json({ limit: '3mb' });
+app.use((req, res, next) => (req.path === '/api/v1/org/inventory' ? jsonInventory : jsonSmall)(req, res, next));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(requestSanitizer);
 

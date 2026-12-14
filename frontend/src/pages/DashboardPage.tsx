@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { requirePremium } from '../services/planStore';
 import { EngineStatusBar } from '../components/ui/EngineStatusBar';
 import { Card } from '../components/ui/Card';
 import { KPITile } from '../components/ui/KPITile';
@@ -143,6 +144,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     }
 
     if (downloadFormat === 'XLSX') {
+      if (!requirePremium('xlsx')) return;
       ghgService.exportXlsx(
         allEntries,
         summary,

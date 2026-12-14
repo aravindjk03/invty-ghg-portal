@@ -84,6 +84,10 @@ const DEFAULT_SEVERITY: Record<string, Severity> = {
   'access.suspended': 'high',
   'access.rate_limited': 'warning',
   'access.cors_refused': 'warning',
+  'plan.voucher_redeemed': 'info',
+  'plan.voucher_refused': 'warning',
+  'org.member_joined': 'info',
+  'org.member_removed': 'info',
 };
 
 /*

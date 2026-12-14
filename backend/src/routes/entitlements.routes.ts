@@ -19,6 +19,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { dbService } from '../db/database';
 import { bumpUsage } from '../services/ops.service';
+import { getEntitlement, refundEstimate, reserveEstimate } from '../services/plan.service';
 
 const router = Router();
 
@@ -73,7 +74,7 @@ router.get('/', async (req: Request, res: Response) => {
   }
   res.status(200).json({
     success: true,
-    entitlement: await dbService.getEntitlement(userId),
+    entitlement: await getEntitlement(userId),
     recentEstimates: await dbService.recentEstimates(userId, 10),
   });
 });
@@ -89,7 +90,7 @@ router.post('/reserve', requireServiceSecret, async (req: Request, res: Response
     return;
   }
 
-  const reservation = await dbService.reserveEstimate(userId, String(product ?? 'unnamed'));
+  const reservation = await reserveEstimate(userId, String(product ?? 'unnamed'));
   if (!reservation.allowed) {
     // 402 Payment Required, because that is exactly what it is. The message is
     // the one the page shows, so it is written for the customer, not the log.
@@ -97,9 +98,11 @@ router.post('/reserve', requireServiceSecret, async (req: Request, res: Response
       success: false,
       error: {
         code: 'ESTIMATE_LIMIT_REACHED',
-        message: `You have used all ${reservation.entitlement.estimatesLimit} estimates `
-          + 'included with the free plan. Upgrade to Premium for unlimited estimates, '
-          + 'answered by the most capable model.',
+        message: reservation.entitlement.plan === 'premium'
+          ? `Your company has used all ${reservation.entitlement.estimatesLimit} AI estimates included `
+            + 'in this Premium period. Contact us to add more.'
+          : `Your company has used the ${reservation.entitlement.estimatesLimit} AI estimate included `
+            + 'with the Free plan. Redeem a pilot code or request an upgrade for more.',
       },
       entitlement: reservation.entitlement,
     });
@@ -126,7 +129,7 @@ router.post('/refund', requireServiceSecret, async (req: Request, res: Response)
   }
   res.status(200).json({
     success: true,
-    entitlement: await dbService.refundEstimate(userId, ledgerId, String(reason ?? 'not delivered')),
+    entitlement: await refundEstimate(userId, ledgerId, String(reason ?? 'not delivered')),
   });
 });
 

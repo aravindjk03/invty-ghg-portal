@@ -19,6 +19,9 @@ import {
   overview, recordAdminAction, resolveAlert, searchEvents, searchUsers, setRole, setStatus,
   usageSeries, userDetail,
 } from '../services/ops.service';
+import {
+  createVouchers, extendOrgPlan, getOrg, listOrgs, listVouchers, revokeVoucher, setOrgPlan, SubPlan,
+} from '../services/plan.service';
 
 const router = Router();
 
@@ -235,6 +238,74 @@ router.post('/alerts/:id/resolve', SECURITY, async (req, res) => {
 
 router.get('/admin-actions', SECURITY, async (_req, res) => {
   res.json({ success: true, data: await listAdminActions() });
+});
+
+
+// ── Pilots: voucher codes and companies ─────────────────────────────────────
+// Codes are shown once, in the response that creates them; only a hash is
+// kept. Every change is written to the signed admin action log.
+
+const domainRe = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+const voucherSchema = z.object({
+  count: z.number().int().min(1).max(50),
+  label: z.string().trim().min(2).max(120),
+  durationDays: z.number().int().min(1).max(366).default(60),
+  redeemBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-03-31.').nullable().optional(),
+  allowedDomain: z.string().trim().toLowerCase().regex(domainRe, 'Use a domain like acme.com.').nullable().optional()
+    .or(z.literal('').transform(() => null)),
+});
+
+router.post('/vouchers', ADMIN, async (req, res) => {
+  const parsed = voucherSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Check the form.');
+  const d = parsed.data;
+  const redeemBy = d.redeemBy ? new Date(`${d.redeemBy}T23:59:59.999Z`).toISOString() : null;
+  if (redeemBy && redeemBy < new Date().toISOString()) return fail(res, 400, 'VALIDATION_ERROR', 'The redeem-by date has passed.');
+  const codes = await createVouchers({ count: d.count, label: d.label, durationDays: d.durationDays, redeemBy,
+    allowedDomain: d.allowedDomain ?? null }, req.user!.id);
+  await recordAdminAction(actor(req), 'vouchers_created', null, { count: codes.length, label: d.label,
+    durationDays: d.durationDays, redeemBy, allowedDomain: d.allowedDomain ?? null, ids: codes.map((c) => c.id) }, req);
+  return res.status(201).json({ success: true, codes, redeemBy, durationDays: d.durationDays, label: d.label,
+    appUrl: (process.env.APP_PUBLIC_URL || '').trim() || null });
+});
+
+router.get('/vouchers', ANY_STAFF, async (_req, res) => {
+  res.json({ success: true, vouchers: await listVouchers() });
+});
+
+router.post('/vouchers/:id/revoke', ADMIN, async (req, res) => {
+  const outcome = await revokeVoucher(String(req.params.id));
+  if (outcome === 'not_found') return fail(res, 404, 'NOT_FOUND', 'No such code.');
+  if (outcome === 'already_used') return fail(res, 409, 'ALREADY_USED', 'This code has already been redeemed. Change the company plan instead.');
+  await recordAdminAction(actor(req), 'voucher_revoked', null, { voucherId: req.params.id }, req);
+  return res.json({ success: true });
+});
+
+router.get('/orgs', ANY_STAFF, async (req, res) => {
+  res.json({ success: true, orgs: await listOrgs(str(req.query.q) ?? '') });
+});
+
+router.post('/orgs/:id/extend', ADMIN, async (req, res) => {
+  const days = int(req.body?.days);
+  if (!days || days > 366) return fail(res, 400, 'VALIDATION_ERROR', 'Give a number of days from 1 to 366.');
+  const org = await getOrg(String(req.params.id));
+  if (!org) return fail(res, 404, 'NOT_FOUND', 'No such company.');
+  const sub = await extendOrgPlan(org.id, days, req.user!.id);
+  await recordAdminAction(actor(req), 'org_plan_extended', null, { orgId: org.id, name: org.name, days, endsAt: sub?.ends_at ?? null }, req);
+  return res.json({ success: true, endsAt: sub?.ends_at ?? null, plan: sub?.plan ?? 'free' });
+});
+
+router.post('/orgs/:id/plan', ADMIN, async (req, res) => {
+  const parsed = z.object({
+    plan: z.enum(['free', 'trial', 'pilot', 'premium']),
+    days: z.number().int().min(1).max(3660).nullable().optional(),
+  }).safeParse(req.body ?? {});
+  if (!parsed.success) return fail(res, 400, 'VALIDATION_ERROR', 'Choose a plan, and a number of days or none for open-ended.');
+  const org = await getOrg(String(req.params.id));
+  if (!org) return fail(res, 404, 'NOT_FOUND', 'No such company.');
+  await setOrgPlan(org.id, parsed.data.plan as SubPlan, parsed.data.days ?? null, req.user!.id);
+  await recordAdminAction(actor(req), 'org_plan_set', null, { orgId: org.id, name: org.name, plan: parsed.data.plan, days: parsed.data.days ?? null }, req);
+  return res.json({ success: true });
 });
 
 export default router;

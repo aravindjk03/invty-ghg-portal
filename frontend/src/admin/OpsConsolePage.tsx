@@ -9,15 +9,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity, AlertTriangle, BarChart3, CheckCircle2, Download, KeyRound, Link2, Loader2, LogOut,
-  RefreshCw, Search, Shield, ShieldAlert, ShieldCheck, Trash2, UserCog, Users, X,
+  RefreshCw, Search, Shield, ShieldAlert, ShieldCheck, Trash2, UserCog, Users, X, Gift, Copy,
 } from 'lucide-react';
 import {
   ALL_ROLES, AdminAction, Alert, Capabilities, OpsError, OpsUser, Overview, SecurityEvent, StaffRole,
-  UsageData, opsService,
+  UsageData, opsService, pilotsService, CreatedCodes, OpsOrg, Voucher,
 } from './opsService';
+import { giftCardPdf } from './giftCard';
 import { useToast } from './toast';
 
-type Tab = 'overview' | 'users' | 'usage' | 'security' | 'alerts' | 'actions';
+type Tab = 'overview' | 'users' | 'usage' | 'security' | 'alerts' | 'actions' | 'pilots';
 
 const METRIC_LABEL: Record<string, string> = {
   sign_in: 'Sign-ins', calculation: 'Calculations', method_calculation: 'Method calculations',
@@ -578,6 +579,203 @@ const ActionsTab: React.FC = () => {
   );
 };
 
+// ── Pilots ─────────────────────────────────────────────────────────────────
+
+/** Where redeem links point: the server's APP_PUBLIC_URL, else this build's VITE_APP_PUBLIC_URL. */
+function redeemBase(fromServer: string | null): string | null {
+  const url = (fromServer || import.meta.env.VITE_APP_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  return url || null;
+}
+
+const PLAN_TEXT: Record<OpsOrg['plan'], string> = { free: 'Free', trial: 'Trial', pilot: 'Pilot', premium: 'Premium' };
+
+const PilotsTab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => {
+  const toast = useToast();
+  const vouchers = useLoad<Voucher[]>(() => pilotsService.vouchers(), []);
+  const [q, setQ] = useState('');
+  const orgs = useLoad<OpsOrg[]>(() => pilotsService.orgs(q), [q]);
+  const [form, setForm] = useState({ count: 1, label: '', durationDays: 60, redeemBy: '', allowedDomain: '' });
+  const [created, setCreated] = useState<CreatedCodes | null>(null);
+  const [createdDomain, setCreatedDomain] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await pilotsService.createVouchers({
+        count: Number(form.count), label: form.label.trim(), durationDays: Number(form.durationDays),
+        redeemBy: form.redeemBy || null, allowedDomain: form.allowedDomain.trim() || null,
+      });
+      setCreated(res);
+      setCreatedDomain(form.allowedDomain.trim().toLowerCase() || null);
+      vouchers.reload();
+      toast('success', `${res.codes.length} code${res.codes.length === 1 ? '' : 's'} created. Copy or download them now: they are not shown again.`);
+    } catch (err) {
+      toast('error', (err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const base = redeemBase(created?.appUrl ?? null);
+  const linkFor = (code: string) => (base ? `${base}/?page=redeem&code=${encodeURIComponent(code)}` : '');
+
+  const downloadCard = async (code: string) => {
+    if (!created) return;
+    const pdf = await giftCardPdf({ code, label: created.label, durationDays: created.durationDays, redeemBy: created.redeemBy,
+      allowedDomain: createdDomain, redeemUrl: linkFor(code) || 'Settings, Plan & usage' });
+    pdf.save(`IINVTY-pilot-${code.slice(-4)}.pdf`);
+  };
+
+  const downloadCsv = () => {
+    if (!created) return;
+    const rows = [['code', 'label', 'days', 'redeem_by', 'redeem_link'],
+      ...created.codes.map((c) => [c.code, created.label, String(created.durationDays), created.redeemBy ?? '', linkFor(c.code)])];
+    const blob = new Blob([rows.map((r) => r.map((x) => `"${x.replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `iinvty-pilot-codes-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const act = async (fn: () => Promise<unknown>, done: string) => {
+    try { await fn(); toast('success', done); vouchers.reload(); orgs.reload(); } catch (err) { toast('error', (err as Error).message); }
+  };
+
+  const input = 'h-9 px-3 rounded-md border border-border bg-surface text-[13px] w-full';
+  return (
+    <div className="flex flex-col gap-4">
+      {isAdmin && (
+        <form onSubmit={create} className={`${panel} grid grid-cols-1 sm:grid-cols-6 gap-3 items-end`}>
+          <h2 className="sm:col-span-6 text-[15px] font-bold text-brand-heading flex items-center gap-2"><Gift size={16} /> Create pilot codes</h2>
+          <label className="sm:col-span-2 text-[12px] font-semibold">Label (who it is for)
+            <input required minLength={2} maxLength={120} className={input} value={form.label} placeholder="Pilot – company name"
+              onChange={(e) => setForm({ ...form, label: e.target.value })} />
+          </label>
+          <label className="text-[12px] font-semibold">How many
+            <input type="number" min={1} max={50} className={input} value={form.count} onChange={(e) => setForm({ ...form, count: Number(e.target.value) })} />
+          </label>
+          <label className="text-[12px] font-semibold">Days of Premium
+            <input type="number" min={1} max={366} className={input} value={form.durationDays} onChange={(e) => setForm({ ...form, durationDays: Number(e.target.value) })} />
+          </label>
+          <label className="text-[12px] font-semibold">Redeem by (optional)
+            <input type="date" className={input} value={form.redeemBy} onChange={(e) => setForm({ ...form, redeemBy: e.target.value })} />
+          </label>
+          <label className="text-[12px] font-semibold">Email domain (optional)
+            <input className={input} value={form.allowedDomain} placeholder="acme.com" onChange={(e) => setForm({ ...form, allowedDomain: e.target.value })} />
+          </label>
+          <div className="sm:col-span-6"><button type="submit" disabled={busy} className={`${btn} bg-blue-600 border-blue-600 text-white`}>{busy ? 'Creating…' : 'Create codes'}</button></div>
+        </form>
+      )}
+
+      {created && (
+        <div className={`${panel} border-blue-300 bg-blue-50/50`} data-testid="created-codes">
+          <p className="text-[13px] font-semibold text-brand-heading">Shown once. Copy, download or make the gift cards now.</p>
+          {!base && <p className="text-[12px] text-amber-800 mt-1">APP_PUBLIC_URL is not set on the server, so the cards say to enter the code in Settings instead of giving a link.</p>}
+          <ul className="mt-3 flex flex-col gap-2">
+            {created.codes.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-2">
+                <code className="font-mono text-[14px] tracking-wider bg-white border border-border rounded px-2 py-1">{c.code}</code>
+                <button type="button" className={`${btn} border-border`} onClick={() => { void navigator.clipboard?.writeText(c.code); toast('success', 'Code copied'); }}><Copy size={13} /> Copy</button>
+                <button type="button" className={`${btn} border-border`} onClick={() => downloadCard(c.code)}><Download size={13} /> Gift card PDF</button>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex gap-2">
+            <button type="button" className={`${btn} border-border`} onClick={downloadCsv}><Download size={13} /> All codes (CSV)</button>
+            <button type="button" className={`${btn} border-border`} onClick={() => setCreated(null)}><X size={13} /> Done, hide them</button>
+          </div>
+        </div>
+      )}
+
+      <div className={`${panel} p-0 sm:p-0 overflow-x-auto`}>
+        <h2 className="px-4 pt-4 text-[14px] font-bold text-brand-heading">Codes</h2>
+        {vouchers.loading ? <Spinner /> : vouchers.error ? <Problem message={vouchers.error} /> : (
+          <table className="w-full text-[12px] mt-2">
+            <thead className="text-left text-[11px] uppercase tracking-wider text-brand-muted border-b border-border">
+              <tr><th className="px-3 py-2">Code</th><th className="px-3 py-2">Label</th><th className="px-3 py-2">Days</th><th className="px-3 py-2">Redeem by</th><th className="px-3 py-2">Domain</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Company</th><th className="px-3 py-2" /></tr>
+            </thead>
+            <tbody>
+              {(vouchers.data ?? []).map((v) => (
+                <tr key={v.id} className="border-b border-border/60 last:border-0">
+                  <td className="px-3 py-1.5 font-mono">…{v.hint}</td>
+                  <td className="px-3 py-1.5">{v.label}</td>
+                  <td className="px-3 py-1.5">{v.durationDays}</td>
+                  <td className="px-3 py-1.5">{v.redeemBy ? fmt(v.redeemBy) : '—'}</td>
+                  <td className="px-3 py-1.5">{v.allowedDomain ?? '—'}</td>
+                  <td className="px-3 py-1.5 capitalize">{v.status}</td>
+                  <td className="px-3 py-1.5">{v.redeemedOrg ?? '—'}</td>
+                  <td className="px-3 py-1.5">{isAdmin && v.status === 'active' && (
+                    <button type="button" className={`${btn} border-red-200 text-red-700`}
+                      onClick={() => { if (window.confirm(`Withdraw code …${v.hint}? It will stop working.`)) void act(() => pilotsService.revoke(v.id), 'Code withdrawn'); }}>
+                      Withdraw
+                    </button>
+                  )}</td>
+                </tr>
+              ))}
+              {(vouchers.data ?? []).length === 0 && <tr><td colSpan={8} className="px-3 py-6 text-center text-brand-muted">No codes yet.</td></tr>}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div className={`${panel} p-0 sm:p-0 overflow-x-auto`}>
+        <div className="px-4 pt-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[14px] font-bold text-brand-heading">Companies</h2>
+          <label className="relative"><Search size={13} className="absolute left-2 top-2.5 text-brand-muted" />
+            <input className="h-8 pl-7 pr-2 rounded-md border border-border text-[12px]" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
+        </div>
+        {orgs.loading ? <Spinner /> : orgs.error ? <Problem message={orgs.error} /> : (
+          <table className="w-full text-[12px] mt-2">
+            <thead className="text-left text-[11px] uppercase tracking-wider text-brand-muted border-b border-border">
+              <tr><th className="px-3 py-2">Company</th><th className="px-3 py-2">Admin</th><th className="px-3 py-2">Plan</th><th className="px-3 py-2">Days left</th><th className="px-3 py-2">Members</th><th className="px-3 py-2">AI used</th><th className="px-3 py-2">Last active</th><th className="px-3 py-2" /></tr>
+            </thead>
+            <tbody>
+              {(orgs.data ?? []).map((o) => (
+                <tr key={o.id} className="border-b border-border/60 last:border-0 align-top">
+                  <td className="px-3 py-1.5"><span className="font-semibold">{o.name}</span><br /><span className="text-brand-muted">{[o.sector, o.country].filter(Boolean).join(' · ')}</span></td>
+                  <td className="px-3 py-1.5">{o.adminEmail ?? '—'}</td>
+                  <td className="px-3 py-1.5">{PLAN_TEXT[o.plan]}</td>
+                  <td className="px-3 py-1.5">{o.plan === 'free' ? '—' : o.daysLeft ?? 'No end'}</td>
+                  <td className="px-3 py-1.5">{o.members}</td>
+                  <td className="px-3 py-1.5">{o.aiUsed} / {o.aiLimit}</td>
+                  <td className="px-3 py-1.5 whitespace-nowrap">{fmt(o.lastActiveAt)}</td>
+                  <td className="px-3 py-1.5 whitespace-nowrap">{isAdmin && (
+                    <span className="flex gap-1">
+                      <button type="button" className={`${btn} border-border`} onClick={() => {
+                        const days = Number(window.prompt(`Add how many days of Premium for ${o.name}?`, '14'));
+                        if (days > 0) void act(() => pilotsService.extend(o.id, days), `Extended by ${days} days`);
+                      }}>Extend</button>
+                      <select aria-label={`Plan for ${o.name}`} className="h-8 rounded-md border border-border text-[12px]" value="" onChange={(e) => {
+                        const plan = e.target.value as OpsOrg['plan'];
+                        if (!plan) return;
+                        const answer = plan === 'free' ? '' : window.prompt('For how many days? Leave empty for no end date.', plan === 'pilot' ? '60' : '');
+                        if (answer === null) return;
+                        const days = answer.trim() ? Number(answer) : null;
+                        if (window.confirm(`Set ${o.name} to ${PLAN_TEXT[plan]}${days ? ` for ${days} days` : plan === 'free' ? '' : ' with no end date'}?`)) {
+                          void act(() => pilotsService.setPlan(o.id, plan, days), 'Plan changed');
+                        }
+                      }}>
+                        <option value="">Change plan…</option>
+                        <option value="pilot">Pilot</option>
+                        <option value="premium">Premium</option>
+                        <option value="free">Free</option>
+                      </select>
+                    </span>
+                  )}</td>
+                </tr>
+              ))}
+              {(orgs.data ?? []).length === 0 && <tr><td colSpan={8} className="px-3 py-6 text-center text-brand-muted">No companies.</td></tr>}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+};
+
 // ── Page ───────────────────────────────────────────────────────────────────
 
 export const OpsConsolePage: React.FC<{ onSignedOut?: () => void }> = ({ onSignedOut }) => {
@@ -621,6 +819,7 @@ export const OpsConsolePage: React.FC<{ onSignedOut?: () => void }> = ({ onSigne
     { key: 'security', label: 'Security log', icon: <Shield size={14} />, show: can.viewSecurity },
     { key: 'alerts', label: 'Alerts', icon: <AlertTriangle size={14} />, show: can.viewSecurity },
     { key: 'actions', label: 'Console actions', icon: <Link2 size={14} />, show: can.viewSecurity },
+    { key: 'pilots', label: 'Pilots', icon: <Gift size={14} />, show: true },
   ];
 
   return (
@@ -651,6 +850,7 @@ export const OpsConsolePage: React.FC<{ onSignedOut?: () => void }> = ({ onSigne
       {tab === 'security' && can.viewSecurity && <SecurityTab />}
       {tab === 'alerts' && can.viewSecurity && <AlertsTab />}
       {tab === 'actions' && can.viewSecurity && <ActionsTab />}
+      {tab === 'pilots' && <PilotsTab isAdmin={state.role === 'ADMIN'} />}
     </div>
   );
 };

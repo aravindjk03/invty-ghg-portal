@@ -20,6 +20,9 @@ const MethodsPage = lazy(() => import('./pages/MethodsPage').then((m) => ({ defa
 const FactorLibraryPage = lazy(() => import('./pages/FactorLibraryPage').then((m) => ({ default: m.FactorLibraryPage })));
 const AuditTrailPage = lazy(() => import('./pages/AuditTrailPage').then((m) => ({ default: m.AuditTrailPage })));
 
+const RedeemPage = lazy(() => import('./pages/RedeemPage').then((m) => ({ default: m.RedeemPage })));
+const JoinPage = lazy(() => import('./pages/RedeemPage').then((m) => ({ default: m.JoinPage })));
+
 const CBAMPage = lazy(() => import('./pages/CBAMPage').then((m) => ({ default: m.CBAMPage })));
 // BRSRPage, CEMSMonitorPage and SupplierPortalPage are intentionally not
 // routed. See PARKED_PAGES in config/routes.ts.
@@ -29,6 +32,14 @@ import { Toast } from './components/ui/Toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DEFAULT_PAGE, PageKey, resolvePage } from './config/routes';
+import { PlanProvider, usePlan } from './context/PlanContext';
+import { PremiumGate } from './components/PremiumGate';
+import { PlanBanner } from './components/PlanStatus';
+import { InventorySync } from './components/InventorySync';
+import { captureLinkFromUrl, pendingLink } from './services/planStore';
+
+// A pilot code or invitation link is kept through sign-in.
+if (typeof window !== 'undefined') captureLinkFromUrl();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -90,9 +101,34 @@ function readInitialPage(): PageKey {
   return resolvePage(new URLSearchParams(window.location.search).get('page'));
 }
 
+/** Saves a server account's inventory to its company once the company is known. */
+function CompanySync() {
+  const { currentUser } = useGHG();
+  const { org, role, browserOnly } = usePlan();
+  if (!currentUser || browserOnly || !org?.id) return null;
+  return <InventorySync key={`${currentUser.id}:${org.id}`} userId={currentUser.id} orgId={org.id} role={role} />;
+}
+
 function MainApp() {
   const { currentUser, authLoading, workspaceReady, setCompanyName, addToast } = useGHG();
   const [currentPage, setCurrentPage] = useState<PageKey>(readInitialPage);
+
+  // After sign-in, a kept pilot code or invitation link opens its page.
+  React.useEffect(() => {
+    if (!currentUser) return;
+    const link = pendingLink();
+    if (link) setCurrentPage(link.kind === 'redeem' ? 'redeem' : 'join');
+  }, [currentUser]);
+
+  // Other parts of the app (the Premium dialog) can ask to open a page.
+  React.useEffect(() => {
+    const onNav = (e: Event) => {
+      const page = (e as CustomEvent<{ page?: string }>).detail?.page;
+      if (page) setCurrentPage(resolvePage(page));
+    };
+    window.addEventListener('invty:navigate', onNav);
+    return () => window.removeEventListener('invty:navigate', onNav);
+  }, []);
 
   // Unknown keys (stale links, typos) land on the hub instead of a blank page.
   const navigate = useCallback((page: string) => {
@@ -152,6 +188,11 @@ function MainApp() {
 
     // A workspace with no organisation, period or boundary cannot produce a
     // figure that means anything, so setup comes before any page.
+    // An invitation is accepted before setup: the company being joined is already set up.
+    if (activePage === 'join') {
+      return <JoinPage onNavigate={navigate} />;
+    }
+
     if (!workspaceReady) {
       return <WorkspaceSetup />;
     }
@@ -162,13 +203,13 @@ function MainApp() {
       case 'scope-2':
         return <Scope2Page onNavigate={navigate} />;
       case 'scope-3':
-        return <Scope3Page onNavigate={navigate} />;
+        return <PremiumGate feature="scope3" mode="read-only"><Scope3Page onNavigate={navigate} /></PremiumGate>;
       case 'methods':
-        return <MethodsPage onNavigate={navigate} />;
+        return <PremiumGate feature="methods" mode="read-only"><MethodsPage onNavigate={navigate} /></PremiumGate>;
       case 'product-carbon':
         return <ProductCarbonPage onNavigate={navigate} />;
       case 'cbam':
-        return <CBAMPage onNavigate={navigate} />;
+        return <PremiumGate feature="cbam" mode="locked"><CBAMPage onNavigate={navigate} /></PremiumGate>;
       case 'dashboard':
         return <DashboardPage onNavigate={navigate} />;
       case 'report':
@@ -176,11 +217,13 @@ function MainApp() {
       case 'factor-library':
         return <FactorLibraryPage onNavigate={navigate} />;
       case 'audit-trail':
-        return <AuditTrailPage onNavigate={navigate} />;
+        return <PremiumGate feature="audit" mode="locked"><AuditTrailPage onNavigate={navigate} /></PremiumGate>;
       case 'settings':
         return <SettingsPage onNavigate={navigate} />;
       case 'showcase':
         return <ShowcasePage />;
+      case 'redeem':
+        return <RedeemPage onNavigate={navigate} />;
       case 'scope-hub':
       default:
         return <ScopeHubPage onNavigate={navigate} />;
@@ -194,8 +237,10 @@ function MainApp() {
       {!(currentUser && !workspaceReady) && (
         <div className="print:hidden">
           <TopBar currentPage={currentPage} onNavigate={navigate} />
+          {currentUser && <PlanBanner />}
         </div>
       )}
+      <CompanySync />
 
       {/* Dynamic Page Workspace with Transition */}
       <main className="flex-1 w-full">
@@ -221,11 +266,19 @@ function MainApp() {
   );
 }
 
+/** The plan follows whoever is signed in. */
+function PlanRoot({ children }: { children: React.ReactNode }) {
+  const { currentUser } = useGHG();
+  return <PlanProvider userId={currentUser?.id ?? null}>{children}</PlanProvider>;
+}
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <GHGProvider>
-        <MainApp />
+        <PlanRoot>
+          <MainApp />
+        </PlanRoot>
       </GHGProvider>
     </QueryClientProvider>
   );

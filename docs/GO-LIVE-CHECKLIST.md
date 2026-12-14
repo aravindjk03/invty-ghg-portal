@@ -96,7 +96,26 @@ npm run deploy:pages
       then change the password (Settings on the customer site).
 - [ ] The **Users** tab lists the account you created in step 5.
 
-### 8. Before inviting customers
+### 8. Plans and pilot codes
+
+How plans work: [docs/product/plans-and-onboarding.md](product/plans-and-onboarding.md).
+How to run the 20-company pilot: [docs/launch/pilot-playbook.md](launch/pilot-playbook.md).
+
+- [ ] On the backend, check `TRIAL_DAYS=7`, `PREMIUM_ESTIMATES_PER_PERIOD=15`,
+      `FREE_ESTIMATE_LIMIT=1` (set by the Blueprint), and set `APP_PUBLIC_URL`
+      to the website's address, e.g. `https://aravindjk03.github.io/invty-ghg-portal`.
+- [ ] In the admin console, **Pilots** tab: create one code per pilot company
+      (label = the company name, 60 days, a redeem-by date, and the company's
+      email domain if you know it). Download each gift card PDF. Codes are shown
+      once: keep the CSV somewhere private, not in git.
+
+**Check:**
+- [ ] Create a test account: the top bar says "Premium trial · 7 days left".
+- [ ] Redeem one test code with it: the top bar says "Pilot · 60 days left",
+      and the code shows as redeemed in the Pilots tab. Then set that company
+      back to Free from the Pilots tab.
+
+### 9. Before inviting customers
 
 - [ ] In the admin console, give team members their staff roles (OPERATOR,
       SECURITY).

@@ -97,3 +97,23 @@ export const authRateLimiter = rateLimit({
     timestamp: new Date().toISOString(),
   },
 });
+
+/**
+ * Pilot code redemption: five tries an hour per account (per address when
+ * signed out), so the code space cannot be searched.
+ */
+export const redeemRateLimiter = rateLimit({
+  handler: recordedRefusal('redeem'),
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => (req.user?.id ? `user:${req.user.id}` : `ip:${req.ip}`),
+  message: {
+    success: false,
+    error: {
+      code: 'TOO_MANY_ATTEMPTS',
+      message: 'Too many code attempts. Please wait an hour and try again, or contact us.',
+    },
+  },
+});

@@ -11,6 +11,7 @@ import auditRoutes from './audit.routes';
 import authRoutes from './auth.routes';
 import entitlementsRoutes from './entitlements.routes';
 import opsRoutes from './ops.routes';
+import orgRoutes from './org.routes';
 import { requireAuth } from '../middleware/requireAuth';
 import { opsGate } from '../middleware/opsGate';
 import { bumpUsage, UsageMetric } from '../services/ops.service';
@@ -44,6 +45,9 @@ router.use('/v1/leads', leadsRoutes);
 router.use('/v1/emissions', requireAuth, emissionsRoutes);
 router.use('/v1/reports', requireAuth, reportsRoutes);
 router.use('/v1/audit', requireAuth, auditRoutes);
+
+// The signed-in person's company: plan, pilot codes, team, saved inventory.
+router.use('/v1/org', requireAuth, orgRoutes);
 
 // The operations console, for the internal developer and cyber team. Every
 // route inside names the staff roles allowed; nothing here is for customers.

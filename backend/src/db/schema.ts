@@ -6,6 +6,102 @@
  * substr(at, 1, 10) mean the same thing on SQLite and Postgres.
  */
 
+
+/**
+ * Companies, plans and pilot codes. Identical in SQLite and Postgres, so it is
+ * written once and added to both schemas. See docs/product/plans-and-onboarding.md.
+ */
+const ORG_TABLES = `
+      CREATE TABLE IF NOT EXISTS organizations (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        sector TEXT,
+        country TEXT,
+        state TEXT,
+        employee_band TEXT,
+        cin TEXT,
+        listed INTEGER,
+        sites INTEGER,
+        base_year INTEGER,
+        setup_done INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      -- One company per person for now: user_id is the key.
+      CREATE TABLE IF NOT EXISTS org_members (
+        user_id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        joined_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_org_members_org ON org_members(org_id);
+
+      -- Every plan a company has had. The live one is the newest active row
+      -- whose ends_at is empty or in the future.
+      CREATE TABLE IF NOT EXISTS subscriptions (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        plan TEXT NOT NULL,
+        starts_at TEXT NOT NULL,
+        ends_at TEXT,
+        status TEXT NOT NULL DEFAULT 'active',
+        source TEXT NOT NULL,
+        created_by TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_subscriptions_org ON subscriptions(org_id);
+
+      -- Pilot codes. Only a hash of the code is stored.
+      CREATE TABLE IF NOT EXISTS vouchers (
+        id TEXT PRIMARY KEY,
+        code_hash TEXT NOT NULL UNIQUE,
+        code_hint TEXT NOT NULL,
+        label TEXT NOT NULL,
+        plan TEXT NOT NULL,
+        duration_days INTEGER NOT NULL,
+        redeem_by TEXT,
+        allowed_domain TEXT,
+        status TEXT NOT NULL DEFAULT 'active',
+        redeemed_org_id TEXT,
+        redeemed_by TEXT,
+        redeemed_at TEXT,
+        created_by TEXT,
+        created_at TEXT NOT NULL,
+        revoked_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS invitations (
+        id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        org_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        email TEXT,
+        created_by TEXT,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        accepted_at TEXT,
+        accepted_by TEXT,
+        revoked_at TEXT,
+        FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_invitations_org ON invitations(org_id);
+
+      -- The company inventory: exactly the website's backup JSON.
+      CREATE TABLE IF NOT EXISTS org_inventories (
+        org_id TEXT PRIMARY KEY,
+        payload TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        updated_by TEXT,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
+      );
+`;
+
 export const SQLITE_SCHEMA = `
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY,
@@ -162,7 +258,7 @@ export const SQLITE_SCHEMA = `
         prev_hash TEXT NOT NULL,
         hash TEXT NOT NULL
       );
-`;
+` + ORG_TABLES;
 
 /** Columns added to users after the first release; an old SQLite file gets them here. */
 export function sqliteMigrate(db: any): void {
@@ -177,6 +273,9 @@ export function sqliteMigrate(db: any): void {
     add('last_login_at', 'ALTER TABLE users ADD COLUMN last_login_at TEXT;');
     add('suspended_reason', 'ALTER TABLE users ADD COLUMN suspended_reason TEXT;');
     add('must_change_password', 'ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;');
+    const ledger = (db.prepare('PRAGMA table_info(estimate_ledger)').all() as any[]).map((c) => c.name);
+    if (!ledger.includes('org_id')) db.exec('ALTER TABLE estimate_ledger ADD COLUMN org_id TEXT;');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_ledger_org ON estimate_ledger(org_id, created_at);');
   } catch (err) {
     console.warn('[IINVTY DB] Schema migration check notice:', err);
   }
@@ -353,4 +452,6 @@ export const POSTGRES_SCHEMA = `
 
       -- Columns added after the first release, for databases created before them.
       ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password INTEGER NOT NULL DEFAULT 0;
-`;
+      ALTER TABLE estimate_ledger ADD COLUMN IF NOT EXISTS org_id TEXT;
+      CREATE INDEX IF NOT EXISTS idx_ledger_org ON estimate_ledger(org_id, created_at);
+` + ORG_TABLES;
