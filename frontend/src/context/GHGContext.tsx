@@ -538,7 +538,12 @@ export const GHGProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCurrentUser(null);
       } else if (user) {
         setCurrentUser(user);
-        if (user.companyName) {
+        // The inventory's own company name wins, as on first render: a team
+        // shares one inventory, and each member's sign-up profile would
+        // otherwise rename it (and autosave would push that to the company).
+        let saved: string | null = null;
+        try { saved = localStorage.getItem(`${STORAGE_KEY}_COMPANY`); } catch { /* storage blocked */ }
+        if (user.companyName && !saved) {
           setCompanyName(user.companyName);
         }
       } else {

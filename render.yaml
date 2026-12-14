@@ -64,10 +64,21 @@ services:
       # only accepted when the token was issued to this client.
       - key: GOOGLE_CLIENT_ID
         sync: false
-      # How many AI product estimates a free account gets before it is asked to
-      # upgrade. Changed here, never in the browser.
+      # Plans (docs/product/plans-and-onboarding.md). Changed here, never in the browser.
+      # AI product estimates a company on Free gets, in total.
       - key: FREE_ESTIMATE_LIMIT
-        value: "50"
+        value: "1"
+      # AI product estimates per company in each Premium period (trial, pilot, premium).
+      - key: PREMIUM_ESTIMATES_PER_PERIOD
+        value: "15"
+      # Days of Premium every new account gets.
+      - key: TRIAL_DAYS
+        value: "7"
+      # The website's public address, used in pilot-code and invitation links
+      # (e.g. https://aravindjk03.github.io/invty-ghg-portal). Set it once the
+      # site's final address is known.
+      - key: APP_PUBLIC_URL
+        sync: false
       # Lets the estimate service spend a customer's credit. Generated once
       # here; the AI service reads the same value through fromService below, so
       # there is no secret to copy by hand and none in this file.

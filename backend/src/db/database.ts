@@ -381,6 +381,12 @@ class DatabaseService {
       user.created_at,
       user.updated_at);
 
+    // Every new account gets its own company and a Premium trial. Loaded here,
+    // not at the top, because the plan service itself uses this module.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { ensureOrg } = require('../services/plan.service') as typeof import('../services/plan.service');
+    await ensureOrg(user.id, { trial: true });
+
     return this.toSafeUser(user);
   }
 
@@ -540,113 +546,8 @@ class DatabaseService {
   }
 
   // ── Entitlements ──────────────────────────────────────────────────────────
-  //
-  // The free allowance is deliberately small: it is a trial, not a tier. It is
-  // read from FREE_ESTIMATE_LIMIT so it can be changed without a deploy, and
-  // it is enforced HERE rather than in the browser or in the AI service,
-  // because this is the only process that owns the account.
-
-  public get freeEstimateLimit(): number {
-    const configured = Number(process.env.FREE_ESTIMATE_LIMIT);
-    return Number.isFinite(configured) && configured >= 0 ? Math.floor(configured) : 2;
-  }
-
-  private async entitlementRow(userId: string): Promise<{ plan: Plan; estimates_used: number;
-    first_used_at: string | null; last_used_at: string | null;
-    upgraded_at: string | null }> {
-    const existing = await this.db.get('SELECT plan, estimates_used, first_used_at, last_used_at, upgraded_at '
-               + 'FROM entitlements WHERE user_id = ?', userId) as any;
-    if (existing) return existing;
-
-    await this.db.run('INSERT INTO entitlements (user_id, plan, estimates_used) '
-               + "VALUES (?, 'free', 0) ON CONFLICT (user_id) DO NOTHING", userId);
-    return { plan: 'free', estimates_used: 0, first_used_at: null, last_used_at: null,
-             upgraded_at: null };
-  }
-
-  private toEntitlement(userId: string, row: { plan: Plan; estimates_used: number;
-    first_used_at: string | null; last_used_at: string | null;
-    upgraded_at: string | null }): Entitlement {
-    const limit = row.plan === 'premium' ? null : this.freeEstimateLimit;
-    return {
-      userId,
-      plan: row.plan,
-      estimatesUsed: row.estimates_used,
-      estimatesLimit: limit,
-      estimatesRemaining: limit === null ? null : Math.max(0, limit - row.estimates_used),
-      firstUsedAt: row.first_used_at,
-      lastUsedAt: row.last_used_at,
-      upgradedAt: row.upgraded_at,
-    };
-  }
-
-  public async getEntitlement(userId: string): Promise<Entitlement> {
-    return this.toEntitlement(userId, await this.entitlementRow(userId));
-  }
-
-  /**
-   * Spend one estimate, or refuse.
-   *
-   * Reserved BEFORE the AI is called, not after: two requests arriving together
-   * would otherwise both read "1 used" and both proceed, and the customer would
-   * get a third estimate free. The UPDATE below only matches while the count is
-   * still under the limit, so the database decides, not the order of reads.
-   *
-   * A reservation that is not used is refunded by `refundEstimate`, so a failed
-   * or refused AI call never costs the customer one of their two.
-   */
-  public async reserveEstimate(userId: string, product: string): Promise<Reservation> {
-    const row = await this.entitlementRow(userId);
-
-    if (row.plan === 'premium') {
-      const ledgerId = await this.recordLedger(userId, product, row.plan);
-      await this.db.run("UPDATE entitlements SET estimates_used = estimates_used + 1, "
-                      + "last_used_at = ?, first_used_at = COALESCE(first_used_at, ?) "
-                      + 'WHERE user_id = ?', new Date().toISOString(), new Date().toISOString(), userId);
-      return { allowed: true, entitlement: await this.getEntitlement(userId), ledgerId };
-    }
-
-    const now = new Date().toISOString();
-    const result = await this.db.run('UPDATE entitlements SET estimates_used = estimates_used + 1, '
-               + 'last_used_at = ?, first_used_at = COALESCE(first_used_at, ?) '
-               + 'WHERE user_id = ? AND estimates_used < ?', now, now, userId, this.freeEstimateLimit);
-
-    if (!result.changes) {
-      return { allowed: false, entitlement: await this.getEntitlement(userId) };
-    }
-    const ledgerId = await this.recordLedger(userId, product, row.plan);
-    return { allowed: true, entitlement: await this.getEntitlement(userId), ledgerId };
-  }
-
-  /** Give back an estimate that was reserved but never delivered. */
-  public async refundEstimate(userId: string, ledgerId: string, reason: string): Promise<Entitlement> {
-    const ledger = await this.db.get('SELECT user_id, refunded_at FROM estimate_ledger WHERE id = ?', ledgerId) as any;
-
-    // Only an unrefunded reservation belonging to this account, so a replayed
-    // refund cannot hand out free estimates.
-    if (ledger && ledger.user_id === userId && !ledger.refunded_at) {
-      const now = new Date().toISOString();
-      await this.db.run('UPDATE estimate_ledger SET refunded_at = ?, refund_reason = ? '
-                      + 'WHERE id = ?', now, reason.slice(0, 200), ledgerId);
-      await this.db.run('UPDATE entitlements SET estimates_used = CASE WHEN estimates_used > 0 THEN estimates_used - 1 ELSE 0 END '
-                      + 'WHERE user_id = ?', userId);
-    }
-    return await this.getEntitlement(userId);
-  }
-
-  private async recordLedger(userId: string, product: string, plan: Plan): Promise<string> {
-    const id = crypto.randomUUID();
-    await this.db.run('INSERT INTO estimate_ledger (id, user_id, product, plan_at_time, created_at) '
-               + 'VALUES (?, ?, ?, ?, ?)', id, userId, product.slice(0, 300), plan, new Date().toISOString());
-    return id;
-  }
-
-  /** Move an account onto premium. Called once payment is confirmed. */
-  public async setPlan(userId: string, plan: Plan): Promise<Entitlement> {
-    await this.entitlementRow(userId);
-    await this.db.run('UPDATE entitlements SET plan = ?, upgraded_at = ? WHERE user_id = ?', plan, plan === 'premium' ? new Date().toISOString() : null, userId);
-    return await this.getEntitlement(userId);
-  }
+  // AI estimate allowances are counted per company now: see
+  // services/plan.service.ts (reserveEstimate, refundEstimate, getEntitlement).
 
   // ── Leads ─────────────────────────────────────────────────────────────────
 
@@ -787,7 +688,13 @@ class DatabaseService {
 
   /** Erases the account. Sessions, entitlements, ledger and audit rows cascade. */
   public async deleteUser(userId: string): Promise<void> {
+    const member = await this.db.get<{ org_id: string }>('SELECT org_id FROM org_members WHERE user_id = ?', userId);
     await this.db.run('DELETE FROM users WHERE id = ?', userId);
+    // A company with nobody left in it goes too, with its saved inventory.
+    if (member) {
+      const left = await this.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM org_members WHERE org_id = ?', member.org_id);
+      if (Number(left?.n ?? 0) === 0) await this.db.run('DELETE FROM organizations WHERE id = ?', member.org_id);
+    }
   }
 
   public async deleteSession(token: string): Promise<void> {

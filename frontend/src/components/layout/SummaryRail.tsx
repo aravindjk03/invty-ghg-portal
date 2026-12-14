@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { requirePremium } from '../../services/planStore';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { useGHG } from '../../context/GHGContext';
@@ -94,6 +95,7 @@ export const SummaryRail: React.FC<SummaryRailProps> = ({
   }[summary.dataQualityGrade];
 
   const handleDownloadXlsx = () => {
+    if (!requirePremium('xlsx')) return;
     ghgService.exportXlsx(
       allEntries,
       summary,

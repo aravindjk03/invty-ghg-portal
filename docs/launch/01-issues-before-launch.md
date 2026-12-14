@@ -51,6 +51,12 @@ outside India. Under India's DPDP Act 2023 you need a clear notice of what you
 collect, why, and how someone withdraws consent. You also need to disclose that
 text typed into Product Carbon is sent to a third-party AI provider.
 
+Company setup now also collects sector, country and state, and optionally
+employee band, CIN, listing status, number of sites and base year; server
+accounts store the company inventory on the server. The notice must cover these.
+Company setup asks people to agree to the terms and notice as soon as
+`VITE_TERMS_URL` and `VITE_PRIVACY_URL` are set.
+
 **Fix:** a privacy notice, terms of use, a cookie/storage note, and one line on
 the Product Carbon page. Have a lawyer read them. **Effort: 2 hours of drafting,
 plus review time.**
@@ -108,6 +114,14 @@ browser calculates nothing. `calculator.ts` is down to `calculateIntensity` and
 through the service.
 
 ## Done since this list was written
+
+- **Plans, company setup and pilot codes (2026-12).** Free and Premium,
+  a 7-day Premium trial for every new account, pilot codes for 60 days,
+  company records with sector and location, teams with roles, the company
+  inventory saved on the server, and a Pilots tab in the admin console.
+  See docs/product/plans-and-onboarding.md and docs/launch/pilot-playbook.md.
+  Still needed from you: an email provider (until then reminders are in-app
+  banners and invitations are links you send yourself).
 
 - **The IPCC methods.** Nine sources that cannot be a factor per unit — managed
   soils, lime and urea, enteric fermentation, manure, wastewater, solid waste,

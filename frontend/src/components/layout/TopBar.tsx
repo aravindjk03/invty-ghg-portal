@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useGHG } from '../../context/GHGContext';
 import { authService } from '../../services/authService';
+import { PlanPill } from '../PlanStatus';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import {
@@ -408,6 +409,9 @@ export const TopBar: React.FC<TopBarProps> = ({ currentPage, onNavigate }) => {
               </span>
             </div>
           )}
+
+          {/* ── PLAN PILL: what this company's plan is, and for how long ── */}
+          {currentUser && <PlanPill onNavigate={onNavigate} />}
 
           {/* ── BROWSER TRIAL BADGE: where this inventory actually lives ── */}
           {currentUser && authService.isTrialSession() && (

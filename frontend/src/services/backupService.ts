@@ -41,6 +41,9 @@ const BACKED_UP: Record<string, 'array' | 'object' | 'string' | 'number'> = {
 
 export const BACKUP_VERSION = 3;
 
+/** Every key a backup can hold. */
+export const BACKED_UP_KEYS: readonly string[] = Object.keys(BACKED_UP);
+
 export interface Backup {
   version: number;
   exportedAt: string;

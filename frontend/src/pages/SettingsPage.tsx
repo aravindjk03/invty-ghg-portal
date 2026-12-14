@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { createBackup, restoreBackup, BackupError } from '../services/backupService';
 import { AccountCard } from '../components/AccountCard';
+import { OrgDetailsForm } from '../components/settings/OrgDetailsForm';
+import { PlanUsageCard } from '../components/settings/PlanUsageCard';
+import { TeamCard } from '../components/settings/TeamCard';
+import { usePlan } from '../context/PlanContext';
+import { orgService } from '../services/orgService';
+import { PRE_SYNC_BACKUP_KEY } from '../services/inventorySync';
 import { useGHG } from '../context/GHGContext';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -55,6 +61,38 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
   } = useGHG();
 
   const [useIndianFormat, setUseIndianFormat] = useState(true);
+  const { browserOnly, role } = usePlan();
+  const [previousCopy, setPreviousCopy] = useState<string | null>(() => {
+    try { return localStorage.getItem(PRE_SYNC_BACKUP_KEY); } catch { return null; }
+  });
+
+  // "I have a pilot code" opens this page at Plan & usage.
+  React.useEffect(() => {
+    if (window.location.hash === '#plan') {
+      window.setTimeout(() => document.getElementById('plan')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    }
+  }, []);
+
+  const downloadPreviousCopy = () => {
+    if (!previousCopy) return;
+    try {
+      ghgService.exportJson(JSON.parse(previousCopy), 'inventory-before-company-copy-GHG-backup.json');
+    } catch {
+      addToast('error', 'That copy could not be read.');
+    }
+  };
+
+  const deleteServerCopy = async () => {
+    const typed = window.prompt('This deletes the inventory saved on the server for your whole company. '
+      + 'This browser keeps its copy until you sign out. Type DELETE to confirm.');
+    if (typed !== 'DELETE') return;
+    try {
+      await orgService.deleteInventory();
+      addToast('success', 'The company inventory was deleted from the server.');
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'It could not be deleted.');
+    }
+  };
 
   const handleExportBackup = () => {
     // Everything the app persists, so restoring puts the inventory back under
@@ -132,14 +170,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
       </div>
 
       <div className="space-y-6">
-        <AccountCard />
 
         {/* Section 1: Corporate Profile */}
         <Card className="p-6 bg-surface-raised border border-border shadow-nm-raised">
           <div className="flex items-center gap-2 mb-4">
             <Building2 size={18} className="text-brand-primary" />
             <h2 className="text-base font-bold text-brand-heading">
-              Your organisation
+              Organisation
             </h2>
           </div>
 
@@ -153,13 +190,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
                 onChange={(e) => setCompanyName(e.target.value)}
                 placeholder="e.g. Acme Steel Pvt Ltd"
               />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-brand-body mb-1">
-                Reporting Financial Period
-              </label>
-              <PeriodPicker period={period} onChange={setPeriod} variant="panel" />
             </div>
 
             {/* The denominator for the BRSR intensity ratio. Left empty, the
@@ -186,6 +216,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
               </p>
             </div>
           </div>
+          <OrgDetailsForm />
         </Card>
 
         {/* Section 2: Consolidation Boundary & Scope Rules */}
@@ -193,11 +224,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
           <div className="flex items-center gap-2 mb-4">
             <ShieldCheck size={18} className="text-emerald-600" />
             <h2 className="text-base font-bold text-brand-heading">
-              What the inventory covers
+              Reporting
             </h2>
           </div>
 
           <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-brand-body mb-1">
+                Reporting Financial Period
+              </label>
+              <PeriodPicker period={period} onChange={setPeriod} variant="panel" />
+            </div>
+
+            <div className="pt-2 border-t border-border">
             <div>
               <label className="block text-xs font-semibold text-brand-body mb-1">
                 Which emissions you count as yours
@@ -214,6 +253,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
               <p className="text-[11px] text-brand-muted mt-1.5 leading-relaxed">
                 Under <strong>Operational Control</strong>, 100% of emissions from facilities where {companyName} holds authority to introduce operating policies are accounted under Scope 1 and Scope 2. Leased assets outside this boundary route to Category 8.
               </p>
+            </div>
             </div>
 
             <div className="pt-2 border-t border-border">
@@ -234,6 +274,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
             </div>
           </div>
         </Card>
+
+        <TeamCard />
+
+        <PlanUsageCard onNavigate={onNavigate} />
 
         {/* Section 3: Data Management & Backup */}
         <Card className="p-6 bg-surface-raised border border-border shadow-nm-raised">
@@ -321,8 +365,35 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
               </Button>
             </div>
           </div>
+          {(previousCopy || (!browserOnly && role === 'admin')) && (
+            <div className="mt-4 pt-4 border-t border-border flex flex-wrap items-center gap-3">
+              {previousCopy && (
+                <>
+                  <p className="text-[11.5px] text-brand-muted flex-1 min-w-[200px]">
+                    This browser held a different inventory before your company&apos;s copy was loaded. It was kept.
+                  </p>
+                  <Button variant="secondary" size="sm" leftIcon={<Download size={14} />} onClick={downloadPreviousCopy}>
+                    Download the earlier copy
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => {
+                    try { localStorage.removeItem(PRE_SYNC_BACKUP_KEY); } catch { /* ignore */ }
+                    setPreviousCopy(null);
+                  }}>
+                    Discard it
+                  </Button>
+                </>
+              )}
+              {!browserOnly && role === 'admin' && (
+                <Button variant="ghost" size="sm" leftIcon={<Trash2 size={14} />} onClick={deleteServerCopy}
+                  className="text-xs text-red-600 hover:text-red-700 hover:bg-red-50">
+                  Delete the company inventory from the server
+                </Button>
+              )}
+            </div>
+          )}
         </Card>
 
+        <AccountCard />
       </div>
 
       {/* Sticky Save Bar */}

@@ -18,7 +18,9 @@ export type PageKey =
   | 'report'
   | 'audit-trail'
   | 'settings'
-  | 'showcase';
+  | 'showcase'
+  | 'redeem'
+  | 'join';
 
 export const PAGE_KEYS: PageKey[] = [
   'scope-hub',
@@ -34,6 +36,8 @@ export const PAGE_KEYS: PageKey[] = [
   'audit-trail',
   'settings',
   'showcase',
+  'redeem',
+  'join',
 ];
 
 export const DEFAULT_PAGE: PageKey = 'scope-hub';

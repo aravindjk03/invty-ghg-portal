@@ -138,3 +138,33 @@ export const opsService = {
     URL.revokeObjectURL(url);
   },
 };
+
+// ── Pilots: voucher codes and companies ─────────────────────────────────────
+
+export interface Voucher {
+  id: string; hint: string; label: string; plan: string; durationDays: number; redeemBy: string | null;
+  allowedDomain: string | null; status: 'active' | 'redeemed' | 'revoked' | 'expired';
+  redeemedOrg: string | null; redeemedAt: string | null; createdAt: string; revokedAt: string | null;
+}
+
+export interface CreatedCodes {
+  codes: Array<{ id: string; code: string }>; redeemBy: string | null; durationDays: number; label: string;
+  appUrl: string | null;
+}
+
+export interface OpsOrg {
+  id: string; name: string; sector: string | null; country: string | null; createdAt: string; members: number;
+  lastActiveAt: string | null; adminEmail: string | null; plan: 'free' | 'trial' | 'pilot' | 'premium';
+  endsAt: string | null; daysLeft: number | null; source: string | null; aiUsed: number; aiLimit: number;
+}
+
+export const pilotsService = {
+  createVouchers: (input: { count: number; label: string; durationDays: number; redeemBy: string | null; allowedDomain: string | null }) =>
+    request<CreatedCodes & { success: true }>('POST', '/vouchers', input),
+  vouchers: () => request<{ vouchers: Voucher[] }>('GET', '/vouchers').then((r) => r.vouchers),
+  revoke: (id: string) => request('POST', `/vouchers/${encodeURIComponent(id)}/revoke`, {}),
+  orgs: (q?: string) => request<{ orgs: OpsOrg[] }>('GET', `/orgs${qs({ q })}`).then((r) => r.orgs),
+  extend: (id: string, days: number) => request('POST', `/orgs/${encodeURIComponent(id)}/extend`, { days }),
+  setPlan: (id: string, plan: OpsOrg['plan'], days: number | null) =>
+    request('POST', `/orgs/${encodeURIComponent(id)}/plan`, { plan, days }),
+};

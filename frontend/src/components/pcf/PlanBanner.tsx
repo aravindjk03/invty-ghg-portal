@@ -24,7 +24,7 @@ import { Button } from '../ui/Button';
 import type { Entitlement } from '../../services/pcfService';
 
 const PREMIUM_BENEFITS = [
-  'Unlimited product estimates',
+  '15 product estimates per company in each Premium period',
   'Answered by the most capable model, which reasons harder about production routes and the genuine spread of a factor',
   'Priority when the service is busy',
 ];
@@ -41,7 +41,10 @@ export const PlanStatus: React.FC<{
       <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2">
         <Sparkles size={15} className="text-brand-primary shrink-0" />
         <span className="text-[12.5px] text-brand-body">
-          <strong>Premium.</strong> Unlimited estimates, answered by the most capable model.
+          <strong>Premium.</strong>{' '}
+          {entitlement.estimatesLimit === null
+            ? 'Estimates answered by the most capable model.'
+            : `${entitlement.estimatesRemaining ?? 0} of ${entitlement.estimatesLimit} company estimates left in this Premium period, answered by the most capable model.`}
         </span>
       </div>
     );
@@ -97,7 +100,7 @@ export const UpgradeWall: React.FC<{
       </div>
       <div className="flex-1 min-w-0">
         <h3 className="text-[16px] font-bold text-brand-heading">
-          You have used your free estimates
+          {entitlement?.plan === 'premium' ? 'Your company has used this period\'s estimates' : 'You have used your free estimates'}
         </h3>
         <p className="text-[13px] text-brand-body mt-1 leading-relaxed">{message}</p>
 
