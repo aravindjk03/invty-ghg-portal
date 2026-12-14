@@ -1,0 +1,6 @@
+import{j as e}from"./vendor-motion-DQVYoMz4.js";import{c as x,B as t,aS as b}from"./index-By26vAJT.js";/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const h=[["circle",{cx:"12",cy:"12",r:"10",key:"1mglay"}],["path",{d:"M8 12h8",key:"1wcyev"}],["path",{d:"M12 8v8",key:"napkw2"}]],c=x("CirclePlus",h),j=({icon:d,title:n,description:a,actionLabel:i,onAdd:l,onAddFirst:o,onUploadCsv:s})=>{const r=l||o,m=i||"Add first entry";return e.jsxs("div",{className:"flex flex-col items-center justify-center p-8 text-center rounded-lg border border-dashed border-border bg-surface/50",children:[e.jsx("div",{className:"w-14 h-14 rounded-full bg-surface-sunken border border-border shadow-nm-pressed flex items-center justify-center text-brand-link mb-3",children:d||e.jsx(c,{size:24})}),e.jsx("h4",{className:"text-base font-semibold text-brand-heading",children:n}),e.jsx("p",{className:"text-xs text-brand-muted max-w-sm mt-1 mb-5",children:a}),e.jsxs("div",{className:"flex items-center gap-3",children:[r&&e.jsx(t,{variant:"primary",size:"sm",onClick:r,leftIcon:e.jsx(c,{size:15}),children:m}),s&&e.jsx(t,{variant:"secondary",size:"sm",onClick:s,leftIcon:e.jsx(b,{size:15}),children:"Upload CSV"})]})]})};export{j as E};
