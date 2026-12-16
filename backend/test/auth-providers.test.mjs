@@ -394,3 +394,53 @@ test('email can go through Brevo: the sign-up code arrives in a Brevo API reques
     await new Promise((r) => fake.close(r));
   }
 });
+
+// ── One-time password replaced after a provider sign-in ────────────────────
+
+test('after Microsoft sign-in, an account on a one-time password sets a new one without typing it', async () => {
+  const dbFile = newDbFile();
+  const srv = await startServer({ IINVTY_DB_FILE: dbFile, MICROSOFT_CLIENT_ID: CLIENT_ID, MICROSOFT_JWKS_URL: JWKS_URL });
+  try {
+    const email = 'person@outlook.com';
+    const signup = await call(srv.base, 'POST', '/auth/signup', {
+      body: { email, password: 'the-one-time-password', name: 'Owner', companyName: 'Owner Co' },
+    });
+    assert.equal(signup.status, 201);
+    // The state an operator's forced reset (or the first administrator) leaves behind.
+    const { DatabaseSync } = await import('node:sqlite');
+    const raw = new DatabaseSync(dbFile);
+    raw.prepare('UPDATE users SET must_change_password = 1 WHERE lower(email) = ?').run(email);
+    raw.close();
+
+    // An email/password session still needs the current password.
+    const byPassword = await call(srv.base, 'POST', '/auth/login', { body: { email, password: 'the-one-time-password' } });
+    assert.equal(byPassword.body.user.mustChangePassword, true);
+    const refused = await call(srv.base, 'POST', '/auth/change-password', {
+      token: byPassword.body.token, body: { newPassword: 'attempted-new-password-1' },
+    });
+    assert.equal(refused.status, 400);
+    assert.equal(refused.body.error.message, 'Enter your current password.');
+
+    // A fresh Microsoft session has proved the email: no one-time password needed.
+    const ms = await call(srv.base, 'POST', '/auth/microsoft', { body: { idToken: msToken({ email }) } });
+    assert.equal(ms.status, 200, JSON.stringify(ms.body));
+    assert.equal(ms.body.user.mustChangePassword, true);
+    const changed = await call(srv.base, 'POST', '/auth/change-password', {
+      token: ms.body.token, body: { newPassword: 'owner-chosen-password-2' },
+    });
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+
+    assert.equal((await call(srv.base, 'POST', '/auth/login', { body: { email, password: 'the-one-time-password' } })).status, 401,
+      'the one-time password stops working');
+    const after = await call(srv.base, 'POST', '/auth/login', { body: { email, password: 'owner-chosen-password-2' } });
+    assert.equal(after.status, 200);
+    assert.equal(after.body.user.mustChangePassword, false);
+
+    // Once the password is the owner's own, a provider session no longer skips the check.
+    const ms2 = await call(srv.base, 'POST', '/auth/microsoft', { body: { idToken: msToken({ email }) } });
+    const noSkip = await call(srv.base, 'POST', '/auth/change-password', {
+      token: ms2.body.token, body: { newPassword: 'hijack-attempt-password-3' },
+    });
+    assert.equal(noSkip.status, 400);
+  } finally { await srv.stop(); }
+});

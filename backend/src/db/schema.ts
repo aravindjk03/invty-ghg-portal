@@ -295,6 +295,8 @@ export function sqliteMigrate(db: any): void {
     add('last_login_at', 'ALTER TABLE users ADD COLUMN last_login_at TEXT;');
     add('suspended_reason', 'ALTER TABLE users ADD COLUMN suspended_reason TEXT;');
     add('must_change_password', 'ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;');
+    const sessionCols = (db.prepare('PRAGMA table_info(sessions)').all() as any[]).map((c) => c.name);
+    if (!sessionCols.includes('via')) db.exec('ALTER TABLE sessions ADD COLUMN via TEXT;');
     const ledger = (db.prepare('PRAGMA table_info(estimate_ledger)').all() as any[]).map((c) => c.name);
     if (!ledger.includes('org_id')) db.exec('ALTER TABLE estimate_ledger ADD COLUMN org_id TEXT;');
     db.exec('CREATE INDEX IF NOT EXISTS idx_ledger_org ON estimate_ledger(org_id, created_at);');
@@ -496,6 +498,7 @@ export const POSTGRES_SCHEMA = `
 
       -- Columns added after the first release, for databases created before them.
       ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE sessions ADD COLUMN IF NOT EXISTS via TEXT;
       ALTER TABLE estimate_ledger ADD COLUMN IF NOT EXISTS org_id TEXT;
       CREATE INDEX IF NOT EXISTS idx_ledger_org ON estimate_ledger(org_id, created_at);
 ` + ORG_TABLES;

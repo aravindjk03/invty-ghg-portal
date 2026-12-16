@@ -59,7 +59,9 @@ const profileSchema = z.object({
 });
 
 const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Enter your current password.').max(200),
+  // Optional only for the case below: a one-time password being replaced
+  // right after Google or Microsoft confirmed who this is.
+  currentPassword: z.string().max(200).optional(),
   newPassword: z.string().min(12, 'Password must be at least 12 characters')
     .max(200, 'Password must be at most 200 characters'),
 });
@@ -631,7 +633,7 @@ export const authController = {
       });
 
       if (await refuseSuspended(req, res, safeUser, 'google')) return;
-      const token = await dbService.createSession(safeUser.id);
+      const token = await dbService.createSession(safeUser.id, 7, 'google');
       await signedIn(req, safeUser.id, 'google');
 
       res.status(200).json({
@@ -691,7 +693,7 @@ export const authController = {
       });
 
       if (await refuseSuspended(req, res, safeUser, 'microsoft')) return;
-      const token = await dbService.createSession(safeUser.id);
+      const token = await dbService.createSession(safeUser.id, 7, 'microsoft');
       await signedIn(req, safeUser.id, 'microsoft');
 
       res.status(200).json({ success: true, message: `Signed in with Microsoft as ${safeUser.email}.`, user: safeUser, token });
@@ -836,9 +838,24 @@ export const authController = {
       return;
     }
     const record = await dbService.findUserById(req.user!.id);
+    const token = (req.headers.authorization || '').slice(7).trim();
     // The current password is asked for again: a borrowed, unlocked session
-    // must not be enough to lock the owner out of their own account.
-    if (!record || !dbService.verifyPassword(parsed.data.currentPassword, record.password_hash, record.salt)) {
+    // must not be enough to lock the owner out of their own account. One
+    // exception: an account still on its one-time password, signed in through
+    // Google or Microsoft in the last 15 minutes. The provider has just proved
+    // the owner holds the account's email, which is stronger than the
+    // one-time password (it was shown once, in the server log).
+    const providerProved = !!record && Number(record.must_change_password ?? 0) === 1
+      && await dbService.isFreshProviderSession(token, record.id);
+    const current = parsed.data.currentPassword ?? '';
+    if (!providerProved && !current) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Enter your current password.' },
+      });
+      return;
+    }
+    if (!record || (!providerProved && !dbService.verifyPassword(current, record.password_hash, record.salt))) {
       await recordEvent({ type: 'account.password_change_refused', severity: 'warning', userId: req.user!.id, req });
       res.status(403).json({
         success: false,
@@ -846,9 +863,8 @@ export const authController = {
       });
       return;
     }
-    const token = (req.headers.authorization || '').slice(7).trim();
     await dbService.changePassword(record.id, parsed.data.newPassword, token);
-    await recordEvent({ type: 'account.password_changed', userId: record.id, req });
+    await recordEvent({ type: 'account.password_changed', userId: record.id, req, detail: providerProved ? { via: 'provider' } : undefined });
     res.status(200).json({ success: true, message: 'Password changed. Other devices have been signed out.' });
   },
 

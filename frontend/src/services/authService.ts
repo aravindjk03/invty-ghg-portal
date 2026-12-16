@@ -407,7 +407,10 @@ export const authService = {
       throw new Error('The browser trial has no password. Create an account on a server-backed site to use one.');
     }
 
-    const data = await accountRequest('POST', '/auth/change-password', { currentPassword, newPassword }, token);
+    // Left out when empty: the server then accepts the change only right after
+    // a Google or Microsoft sign-in replaces a one-time password.
+    const data = await accountRequest('POST', '/auth/change-password',
+      currentPassword ? { currentPassword, newPassword } : { newPassword }, token);
     return data.message || 'Password changed.';
   },
 
