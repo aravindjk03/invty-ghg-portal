@@ -360,6 +360,31 @@ def test_network_blip_is_retried(catalogue, request_in):
     assert t.calls == 2
 
 
+def test_a_slow_model_is_not_retried_so_the_next_one_takes_over(catalogue, request_in):
+    t = SequenceTransport(TimeoutError("timed out"), (200, ok_response()))
+    with pytest.raises(EstimatorUnavailable, match="did not answer within"):
+        run(t, catalogue, request_in, [])
+    assert t.calls == 1
+
+
+def test_a_timeout_wrapped_by_urllib_is_also_not_retried(catalogue, request_in):
+    t = SequenceTransport(urllib.error.URLError(TimeoutError("timed out")), (200, ok_response()))
+    with pytest.raises(EstimatorUnavailable):
+        run(t, catalogue, request_in, [])
+    assert t.calls == 1
+
+
+def test_each_model_gets_a_short_wait_by_default(catalogue, request_in):
+    waits = []
+
+    def transport(url, headers, body, timeout):
+        waits.append(timeout)
+        return 200, json.dumps(ok_response()).encode()
+
+    run(transport, catalogue, request_in, [])
+    assert waits == [45.0]
+
+
 # --- unlicensed sources ----------------------------------------------------------
 
 def _respond_with_reference(cited):

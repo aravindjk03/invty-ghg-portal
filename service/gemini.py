@@ -44,6 +44,12 @@ REFUSAL_FINISH_REASONS = frozenset({
 # free tier it usually means the daily quota is spent, and retrying burns time.
 RETRYABLE_STATUS = frozenset({500, 502, 503, 504})
 
+# How long one model gets to answer before the next one in PCF_AI_PROVIDER is
+# tried. A busy free-tier model can take minutes without failing (158 s was seen
+# live), and the visitor is left watching a spinner. A healthy answer takes well
+# under this, so giving up early only hands a stuck request to the next model.
+DEFAULT_TIMEOUT_SECONDS = 45.0
+
 # (url, headers, body, timeout_seconds) -> (http_status, response_bytes)
 Transport = Callable[[str, dict, bytes, float], tuple[int, bytes]]
 
@@ -55,6 +61,12 @@ def urllib_transport(url: str, headers: dict, body: bytes, timeout: float) -> tu
             return response.status, response.read()
     except urllib.error.HTTPError as exc:          # 4xx / 5xx still carry a JSON body
         return exc.code, exc.read()
+
+
+def _timed_out(exc: BaseException) -> bool:
+    """A read or connect timeout, raised bare or wrapped in a URLError."""
+    reason = getattr(exc, "reason", None)
+    return isinstance(exc, TimeoutError) or isinstance(reason, TimeoutError)
 
 
 def build_body(system: str, user: str, max_tokens: int) -> dict:
@@ -131,7 +143,8 @@ def error_for_status(status: int, data: dict, model: str) -> EstimatorError:
 
 class GeminiEstimator:
     def __init__(self, profile: ModelProfile, *, api_key: str, max_tokens: int,
-                 transport: Transport = urllib_transport, timeout: float = 180.0,
+                 transport: Transport = urllib_transport,
+                 timeout: float = DEFAULT_TIMEOUT_SECONDS,
                  max_retries: int = 2, backoff_seconds: float = 2.0,
                  sleep: Callable[[float], None] = time.sleep):
         if not api_key:
@@ -158,6 +171,12 @@ class GeminiEstimator:
             try:
                 status, raw = self._transport(url, headers, body, self.timeout)
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                if _timed_out(exc):
+                    # Not retried: the same model asked again is as busy as it
+                    # was a moment ago. The next model in the chain takes over.
+                    raise EstimatorUnavailable(
+                        f"{self.profile.model} did not answer within "
+                        f"{self.timeout:g} seconds.") from exc
                 if last_try:
                     raise EstimatorUnavailable(
                         "Could not reach Google's Gemini service. Check the network "
