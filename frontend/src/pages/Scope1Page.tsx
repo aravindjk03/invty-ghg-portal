@@ -7,7 +7,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Card } from '../components/ui/Card';
 import { DonutChart } from '../components/charts/DonutChart';
 import { useGHG } from '../context/GHGContext';
-import { ghgService } from '../services/ghgService';
+import { SpreadsheetImport } from '../components/import/SpreadsheetImport';
 import { formatIndianNumber } from '../engine/unitConverter';
 import { 
   Flame, 
@@ -18,8 +18,6 @@ import {
   Plus, 
   ArrowRight, 
   Info, 
-  AlertTriangle,
-  FileSpreadsheet,
   Zap,
   CheckCircle2,
   Sprout
@@ -38,9 +36,7 @@ export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
     addRow,
     deleteRow,
     duplicateRow,
-    addBatchEntries,
     saveToStorage,
-    addToast,
     period,
   } = useGHG();
 
@@ -52,8 +48,6 @@ export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
     agricultural_emissions: 'guided',
   });
 
-  const [csvErrors, setCsvErrors] = useState<Record<string, string[]>>({});
-  const [isProcessingCsv, setIsProcessingCsv] = useState(false);
 
   const stationaryEntries = scope1Entries.filter((r) => r.category === 'stationary_combustion');
   const mobileEntries = scope1Entries.filter((r) => r.category === 'mobile_combustion');
@@ -72,38 +66,6 @@ export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
     { name: 'Process Emissions', value: processSubtotal, color: '#FB923C' },
     { name: 'Fugitive Leaks', value: fugitiveSubtotal, color: '#FDBA74' },
   ];
-
-  const handleCsvUpload = async (category: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setIsProcessingCsv(true);
-    setCsvErrors((prev) => ({ ...prev, [category]: [] }));
-
-    try {
-      const result = await ghgService.parseCsvFile(file);
-      if (result.errors.length > 0) {
-        setCsvErrors((prev) => ({ ...prev, [category]: result.errors }));
-      }
-      if (result.entries.length > 0) {
-        addBatchEntries(
-          'scope-1',
-          result.entries.map((entry) => ({
-            ...entry,
-            category,
-            scope: 'scope-1',
-          }))
-        );
-        addToast('success', `Imported ${result.entries.length} rows into ${category.replace(/_/g, ' ')}`);
-        setEntryMode((prev) => ({ ...prev, [category]: 'guided' }));
-      }
-    } catch (err: any) {
-      setCsvErrors((prev) => ({ ...prev, [category]: [err.message || 'CSV parse failed'] }));
-    } finally {
-      setIsProcessingCsv(false);
-      e.target.value = '';
-    }
-  };
 
   const renderColumnHeaders = () => (
     <div className="hidden lg:grid grid-cols-12 gap-3 px-3.5 pb-2 text-[11px] font-bold uppercase tracking-wider text-brand-muted select-none">
@@ -125,39 +87,12 @@ export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
 
     if (mode === 'csv') {
       return (
-        <Card className="p-6 border-2 border-dashed border-border text-center my-2">
-          <div className="max-w-md mx-auto">
-            <div className="w-10 h-10 rounded-full bg-blue-50 text-brand-primary flex items-center justify-center mx-auto mb-2">
-              <FileSpreadsheet size={20} />
-            </div>
-            <h4 className="text-sm font-bold text-brand-heading mb-1">
-              Upload {categoryName} Log (CSV)
-            </h4>
-            <p className="text-xs text-brand-muted mb-4">
-              Columns: facility, source, quantity, unit.
-            </p>
-            <label className="inline-flex items-center gap-2 px-4 py-2 bg-brand-primary text-white text-xs font-semibold rounded-md cursor-pointer hover:bg-blue-700 transition-colors">
-              <FileSpreadsheet size={14} />
-              <span>{isProcessingCsv ? 'Parsing...' : 'Choose CSV File'}</span>
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                onChange={(e) => handleCsvUpload(categoryKey, e)}
-                disabled={isProcessingCsv}
-                className="hidden"
-              />
-            </label>
-            {csvErrors[categoryKey]?.length > 0 && (
-              <div className="mt-3 p-2.5 bg-red-50 text-xs text-red-700 rounded text-left">
-                <ul className="list-disc pl-4 space-y-0.5">
-                  {csvErrors[categoryKey].map((err, i) => (
-                    <li key={i}>{err}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        </Card>
+        <SpreadsheetImport
+          scope="scope-1"
+          category={categoryKey}
+          what={`${categoryName.toLowerCase()} log`}
+          className="my-2"
+        />
       );
     }
 
@@ -276,7 +211,7 @@ export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
                   onChange={(val) => setEntryMode({ ...entryMode, stationary_combustion: val as any })}
                   options={[
                     { value: 'guided', label: 'Guided entry' },
-                    { value: 'csv', label: 'Upload CSV' },
+                    { value: 'csv', label: 'Import Excel / CSV' },
                     { value: 'quick', label: 'Quick estimate' },
                   ]}
                 />
@@ -309,7 +244,7 @@ export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
                   onChange={(val) => setEntryMode({ ...entryMode, mobile_combustion: val as any })}
                   options={[
                     { value: 'guided', label: 'Guided entry' },
-                    { value: 'csv', label: 'Upload CSV' },
+                    { value: 'csv', label: 'Import Excel / CSV' },
                     { value: 'quick', label: 'Quick estimate' },
                   ]}
                 />
@@ -342,7 +277,7 @@ export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
                   onChange={(val) => setEntryMode({ ...entryMode, process_emissions: val as any })}
                   options={[
                     { value: 'guided', label: 'Guided entry' },
-                    { value: 'csv', label: 'Upload CSV' },
+                    { value: 'csv', label: 'Import Excel / CSV' },
                     { value: 'quick', label: 'Quick estimate' },
                   ]}
                 />
@@ -375,7 +310,7 @@ export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
                   onChange={(val) => setEntryMode({ ...entryMode, fugitive_emissions: val as any })}
                   options={[
                     { value: 'guided', label: 'Guided entry' },
-                    { value: 'csv', label: 'Upload CSV' },
+                    { value: 'csv', label: 'Import Excel / CSV' },
                     { value: 'quick', label: 'Quick estimate' },
                   ]}
                 />

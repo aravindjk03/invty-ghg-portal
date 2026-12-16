@@ -8,7 +8,7 @@ import { Accordion } from '../components/ui/Accordion';
 import { ActivityRow } from '../components/ui/ActivityRow';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { EmptyState } from '../components/ui/EmptyState';
-import { ghgService } from '../services/ghgService';
+import { SpreadsheetImport } from '../components/import/SpreadsheetImport';
 import { formatIndianNumber } from '../engine/unitConverter';
 import { 
   ArrowLeft, 
@@ -18,7 +18,6 @@ import {
   Zap, 
   Flame, 
   SunMedium, 
-  FileSpreadsheet, 
   CheckCircle,
   HelpCircle,
   AlertTriangle
@@ -37,16 +36,12 @@ export const Scope2Page: React.FC<Scope2PageProps> = ({ onNavigate }) => {
     addRow,
     deleteRow,
     duplicateRow,
-    addBatchEntries,
-    addToast,
     saveToStorage,
     period,
     plainLanguage,
   } = useGHG();
 
   const [entryMode, setEntryMode] = useState<'guided' | 'csv' | 'quick'>('guided');
-  const [csvErrors, setCsvErrors] = useState<string[]>([]);
-  const [isProcessingCsv, setIsProcessingCsv] = useState(false);
 
   // Filter entries into Scope 2 categories
   const electricityEntries = scope2Entries.filter(
@@ -58,38 +53,6 @@ export const Scope2Page: React.FC<Scope2PageProps> = ({ onNavigate }) => {
   const memoEnergyEntries = scope2Entries.filter(
     (e) => e.category === 'memo_energy_balance'
   );
-
-  const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setIsProcessingCsv(true);
-    setCsvErrors([]);
-
-    try {
-      const result = await ghgService.parseCsvFile(file);
-      if (result.errors.length > 0) {
-        setCsvErrors(result.errors);
-      }
-      if (result.entries.length > 0) {
-        addBatchEntries(
-          'scope-2',
-          result.entries.map((entry) => ({
-            ...entry,
-            category: 'purchased_electricity',
-            scope: 'scope-2',
-          }))
-        );
-        addToast('success', `Imported ${result.entries.length} Scope 2 rows from CSV`);
-        setEntryMode('guided');
-      }
-    } catch (err: any) {
-      setCsvErrors([err.message || 'Failed to parse CSV file']);
-    } finally {
-      setIsProcessingCsv(false);
-      e.target.value = '';
-    }
-  };
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-28">
@@ -132,7 +95,7 @@ export const Scope2Page: React.FC<Scope2PageProps> = ({ onNavigate }) => {
           <SegmentedControl
             options={[
               { value: 'guided', label: 'Enter row by row' },
-              { value: 'csv', label: 'Upload a CSV' },
+              { value: 'csv', label: 'Import Excel / CSV' },
               { value: 'quick', label: 'Estimate from a bill' },
             ]}
             value={entryMode}
@@ -161,46 +124,13 @@ export const Scope2Page: React.FC<Scope2PageProps> = ({ onNavigate }) => {
         </div>
       </div>
 
-      {/* CSV IMPORT VIEW */}
+      {/* SPREADSHEET IMPORT VIEW */}
       {entryMode === 'csv' && (
-        <Card className="p-8 mb-8 border-2 border-dashed border-border text-center">
-          <div className="max-w-md mx-auto">
-            <div className="w-12 h-12 rounded-full bg-blue-50 border border-blue-200 text-brand-primary flex items-center justify-center mx-auto mb-4">
-              <FileSpreadsheet size={24} />
-            </div>
-            <h3 className="text-base font-bold text-brand-heading mb-1">
-              Upload Scope 2 Utility Data (CSV)
-            </h3>
-            <p className="text-xs text-brand-muted mb-6">
-              Upload monthly electricity or steam invoices. Required columns: <code className="bg-slate-100 px-1 py-0.5 rounded">facility</code>, <code className="bg-slate-100 px-1 py-0.5 rounded">source</code>, <code className="bg-slate-100 px-1 py-0.5 rounded">quantity</code>, <code className="bg-slate-100 px-1 py-0.5 rounded">unit</code>.
-            </p>
-
-            <label className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-primary text-white text-xs font-semibold rounded-lg cursor-pointer hover:bg-blue-700 transition-colors shadow-nm-flat">
-              <FileSpreadsheet size={16} />
-              <span>{isProcessingCsv ? 'Parsing File...' : 'Select CSV File'}</span>
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                onChange={handleCsvUpload}
-                disabled={isProcessingCsv}
-                className="hidden"
-              />
-            </label>
-
-            {csvErrors.length > 0 && (
-              <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-left text-xs text-red-700">
-                <p className="font-bold mb-1 flex items-center gap-1">
-                  <AlertTriangle size={14} /> Import Errors:
-                </p>
-                <ul className="list-disc pl-4 space-y-1">
-                  {csvErrors.map((err, i) => (
-                    <li key={i}>{err}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        </Card>
+        <SpreadsheetImport
+          scope="scope-2"
+          what="electricity bills, meter readings or steam invoices"
+          className="mb-8"
+        />
       )}
 
       {/* QUICK ESTIMATE VIEW */}
