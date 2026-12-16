@@ -54,7 +54,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: CORS_ORIGIN
-        value: https://app.iinvty.com,https://aravindjk03.github.io
+        value: https://iinvty-ghg-portal.onrender.com,https://app.iinvty.com,https://aravindjk03.github.io
       - key: API_SECRET_KEY
         generateValue: true
       # The server refuses to start in production on the development default.
@@ -115,7 +115,7 @@ services:
       - key: PCF_AI_PROVIDER
         value: gemini:gemini-3.8-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash-lite,gemini:gemini-3.1-flash-lite
       - key: PCF_CORS_ORIGINS
-        value: https://app.iinvty.com,https://aravindjk03.github.io
+        value: https://iinvty-ghg-portal.onrender.com,https://app.iinvty.com,https://aravindjk03.github.io
       - key: GEMINI_API_KEY
         sync: false
       - key: ANTHROPIC_API_KEY
