@@ -21,6 +21,13 @@ export interface AuthResponse {
   token: string;
 }
 
+/** Sign-up accepted; the account is created once the emailed code comes back. */
+export interface SignupCodeSent {
+  verificationRequired: true;
+  email: string;
+  message: string;
+}
+
 /** Sign-in methods the server says it really offers (GET /auth/status). */
 export interface ServerStatus {
   reachable: boolean;
@@ -36,6 +43,8 @@ export interface ServerStatus {
     microsoftTenant: string;
     /** The server can email password-reset links. */
     passwordReset: boolean;
+    /** New email accounts confirm a 6-digit code sent to the address. */
+    emailVerification?: boolean;
   };
 }
 
@@ -182,6 +191,7 @@ export const authService = {
           microsoftClientId: data.methods.microsoft ? id(p.microsoftClientId) : null,
           microsoftTenant: id(p.microsoftTenant) ?? 'common',
           passwordReset: !!data.methods.passwordReset,
+          emailVerification: !!data.methods.emailVerification,
         },
       };
     } catch {
@@ -264,11 +274,34 @@ export const authService = {
     return data;
   },
 
-  async signup(payload: { name: string; email: string; password: string; companyName: string }): Promise<AuthResponse> {
+  /**
+   * Registers an account. Where the server checks email addresses, nothing is
+   * signed in yet: the reply says a code was emailed, and verifySignupCode
+   * finishes the job.
+   */
+  async signup(payload: { name: string; email: string; password: string; companyName: string }): Promise<AuthResponse | SignupCodeSent> {
     const { res, data } = await postJson('/auth/signup', payload);
     if (!res.ok || !data.success) throw failed(data, 'Registration failed. Please try again.');
+    if (data.verificationRequired) {
+      return { verificationRequired: true, email: String(data.email), message: String(data.message) };
+    }
     this.setSession(data.user, data.token);
     return data;
+  },
+
+  /** The 6-digit code from the sign-up email. Creates the account and signs it in. */
+  async verifySignupCode(email: string, code: string): Promise<AuthResponse> {
+    const { res, data } = await postJson('/auth/signup/verify', { email: email.trim(), code: code.trim() });
+    if (!res.ok || !data.success) throw failed(data, 'The code could not be checked. Please try again.');
+    this.setSession(data.user, data.token);
+    return data;
+  },
+
+  /** Sends the sign-up code again. The reply is the same whether or not a sign-up is waiting. */
+  async resendSignupCode(email: string): Promise<string> {
+    const { res, data } = await postJson('/auth/signup/resend', { email: email.trim() });
+    if (!res.ok || !data.success) throw failed(data, 'A new code could not be requested. Please try again.');
+    return data.message as string;
   },
 
   /** Google sign-in. The server verifies the token with Google; nothing is trusted in the browser. */

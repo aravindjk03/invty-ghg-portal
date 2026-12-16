@@ -95,6 +95,11 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
   const [oneTimePassword, setOneTimePassword] = useState('');
   const needsOneTime = !!pendingUser && !password;
 
+  // Sign-up waiting for the 6-digit code emailed to this address.
+  const [signupCodeFor, setSignupCodeFor] = useState<string | null>(null);
+  const [signupCode, setSignupCode] = useState('');
+  const [signupCodeNote, setSignupCodeNote] = useState<string | null>(null);
+
   // Shared UI state
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -264,10 +269,47 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
           password,
           companyName: company.trim(),
         });
-        handleAuthSuccess(res.user, 'Your workspace is ready.');
+        if ('verificationRequired' in res) {
+          setSignupCodeFor(res.email);
+          setSignupCode('');
+          setSignupCodeNote(res.message);
+        } else {
+          handleAuthSuccess(res.user, 'Your workspace is ready.');
+        }
       }
     } catch (err: any) {
       setError(err.message || 'Authentication failed. Please verify your credentials.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSignupCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!/^\d{6}$/.test(signupCode.trim())) {
+      setError('Enter the 6-digit code from the email.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await authService.verifySignupCode(signupCodeFor!, signupCode);
+      setSignupCodeFor(null);
+      handleAuthSuccess(res.user, 'Your email is confirmed and your workspace is ready.');
+    } catch (err: any) {
+      setError(err.message || 'The code could not be checked.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendSignupCode = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      setSignupCodeNote(await authService.resendSignupCode(signupCodeFor!));
+    } catch (err: any) {
+      setError(err.message || 'A new code could not be requested.');
     } finally {
       setLoading(false);
     }
@@ -717,7 +759,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                 <button
                   key={mode}
                   type="button"
-                  onClick={() => { setEmailMode(mode); setAuthMethod('email'); setError(null); }}
+                  onClick={() => { setEmailMode(mode); setAuthMethod('email'); setError(null); setSignupCodeFor(null); }}
                   className={cn(
                     'py-2 rounded-lg text-sm font-semibold transition-all',
                     emailMode === mode && authMethod === 'email'
@@ -784,8 +826,53 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
               </div>
             )}
 
+            {/* ── Sign-up: confirm the code emailed to the address ── */}
+            {authMethod === 'email' && signupCodeFor && (
+              <form onSubmit={handleSignupCode} className="w-full mt-5 space-y-3.5">
+                <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800">
+                  {signupCodeNote || `We sent a 6-digit code to ${signupCodeFor}.`}
+                  {' '}Check your spam folder if it has not arrived within a minute.
+                </div>
+                <div className="flex items-center w-full border border-gray-300 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition-all h-11 rounded-full px-4 gap-2.5">
+                  <Mail size={15} className="text-gray-400 flex-shrink-0" />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    placeholder="6-digit code"
+                    aria-label="6-digit code from the email"
+                    value={signupCode}
+                    onChange={(e) => setSignupCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="bg-transparent text-gray-800 placeholder-gray-400 outline-none text-sm tracking-[0.3em] w-full"
+                    required
+                    disabled={loading}
+                    autoFocus
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className={cn(
+                    'w-full h-11 rounded-full text-white bg-blue-600 hover:bg-blue-700 transition-all font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-600/20',
+                    loading && 'opacity-70 cursor-not-allowed'
+                  )}
+                >
+                  {loading ? <><Loader2 size={16} className="animate-spin" /><span>Checking…</span></> : 'Confirm and create account'}
+                </button>
+                <div className="flex items-center justify-between text-xs">
+                  <button type="button" onClick={handleResendSignupCode} disabled={loading} className="text-blue-600 hover:underline font-medium">
+                    Send a new code
+                  </button>
+                  <button type="button" onClick={() => { setSignupCodeFor(null); setError(null); }} disabled={loading} className="text-gray-500 hover:underline">
+                    Change details
+                  </button>
+                </div>
+              </form>
+            )}
+
             {/* ── METHOD 1: EMAIL & PASSWORD ──────────────────────── */}
-            {authMethod === 'email' && (
+            {authMethod === 'email' && !signupCodeFor && (
               <form onSubmit={handleEmailSubmit} className="w-full mt-5 space-y-3.5">
                 {/* Signup Extra Fields */}
                 {emailMode === 'signup' && (

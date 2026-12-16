@@ -61,11 +61,24 @@ const envSchema = z.object({
    * MAIL_FROM is the sender, e.g. "IINVTY <no-reply@iinvty.com>".
    */
   RESEND_API_KEY: z.string().optional(),
+  /** Brevo's HTTPS API key: the other way to send email (needs only a confirmed sender address). */
+  BREVO_API_KEY: z.string().optional(),
+  /** Test-only override of Brevo's send address. Ignored in production. */
+  BREVO_API_URL: z.string().optional(),
   MAIL_FROM: z.string().optional(),
-  /** 'console' prints emails to the log instead of sending them. Not allowed in production. */
-  MAIL_PROVIDER: z.enum(['resend', 'console']).optional(),
+  /**
+   * Which service sends email. Unset: Brevo when BREVO_API_KEY is set, else
+   * Resend. 'console' prints emails to the log instead. Not allowed in production.
+   */
+  MAIL_PROVIDER: z.enum(['resend', 'brevo', 'console']).optional(),
   /** The public address of the customer portal; reset links point here. */
   APP_PUBLIC_URL: z.string().optional(),
+  /**
+   * 'required': a new email account is created only after the 6-digit code
+   * mailed to it is entered. 'off': accounts are created at once. Unset: on in
+   * production whenever email can be sent, off elsewhere.
+   */
+  EMAIL_VERIFICATION: z.enum(['required', 'off']).optional(),
   /** Minimum password length accepted at registration. */
   MIN_PASSWORD_LENGTH: z.string().transform((v) => parseInt(v, 10)).prefault('12'),
   DATA_DIR: z.string().optional(),
@@ -131,7 +144,7 @@ if (env.NODE_ENV === 'production') {
     fatal.push('API_SECRET_KEY is still the development default.');
   }
   if (env.MAIL_PROVIDER === 'console') {
-    fatal.push('MAIL_PROVIDER=console would print password-reset links to the log. Use RESEND_API_KEY instead.');
+    fatal.push('MAIL_PROVIDER=console would print password-reset links to the log. Use BREVO_API_KEY or RESEND_API_KEY instead.');
   }
 
   if (fatal.length > 0) {
@@ -143,6 +156,18 @@ if (env.NODE_ENV === 'production') {
 
 export const isGoogleSignInEnabled = Boolean(env.GOOGLE_CLIENT_ID);
 export const isMicrosoftSignInEnabled = Boolean(env.MICROSOFT_CLIENT_ID);
+/** The service that sends email, or null when none is set up. */
+export function mailProvider(): 'resend' | 'brevo' | 'console' | null {
+  if (env.MAIL_PROVIDER === 'console') return 'console';
+  const choice = env.MAIL_PROVIDER ?? (env.BREVO_API_KEY ? 'brevo' : env.RESEND_API_KEY ? 'resend' : null);
+  if (!choice || !env.MAIL_FROM) return null;
+  if (choice === 'brevo') return env.BREVO_API_KEY ? 'brevo' : null;
+  return env.RESEND_API_KEY ? 'resend' : null;
+}
+const mailConfigured = mailProvider() !== null;
 /** Password-reset emails can actually be delivered. */
-export const isPasswordResetEnabled = Boolean(env.APP_PUBLIC_URL || env.NODE_ENV !== 'production')
-  && (env.MAIL_PROVIDER === 'console' || Boolean(env.RESEND_API_KEY && env.MAIL_FROM));
+export const isPasswordResetEnabled = Boolean(env.APP_PUBLIC_URL || env.NODE_ENV !== 'production') && mailConfigured;
+/** New email sign-ups must confirm a code sent to their address before the account exists. */
+export const isEmailVerificationEnabled = mailConfigured && (
+  env.EMAIL_VERIFICATION === 'required'
+  || (env.EMAIL_VERIFICATION === undefined && env.NODE_ENV === 'production'));
