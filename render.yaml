@@ -54,7 +54,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: CORS_ORIGIN
-        value: https://aravindjk03.github.io
+        value: https://app.iinvty.com,https://aravindjk03.github.io
       - key: API_SECRET_KEY
         generateValue: true
       # The server refuses to start in production on the development default.
@@ -63,6 +63,16 @@ services:
       # YOUR Google OAuth Web client ID (SETUP-GOOGLE.md). Google sign-ins are
       # only accepted when the token was issued to this client.
       - key: GOOGLE_CLIENT_ID
+        sync: false
+      # Sign in with Microsoft (Teams / Outlook / Microsoft 365): the Application
+      # (client) ID of your Entra ID app (SETUP-SIGN-IN-AND-EMAIL.md). Off when empty.
+      - key: MICROSOFT_CLIENT_ID
+        sync: false
+      # Password-reset emails through Resend's HTTPS API (Render's free plan
+      # blocks mail ports). MAIL_FROM e.g. "IINVTY <no-reply@iinvty.com>".
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
         sync: false
       # Plans (docs/product/plans-and-onboarding.md). Changed here, never in the browser.
       # AI product estimates a company on Free gets, in total.
@@ -105,7 +115,7 @@ services:
       - key: PCF_AI_PROVIDER
         value: gemini:gemini-3.8-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash-lite,gemini:gemini-3.1-flash-lite
       - key: PCF_CORS_ORIGINS
-        value: https://aravindjk03.github.io
+        value: https://app.iinvty.com,https://aravindjk03.github.io
       - key: GEMINI_API_KEY
         sync: false
       - key: ANTHROPIC_API_KEY

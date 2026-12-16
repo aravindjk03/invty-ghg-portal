@@ -8,6 +8,9 @@
 //   IINVTY_AI_URL        e.g. https://iinvty-insity-edge-ai.onrender.com
 //   IINVTY_GOOGLE_CLIENT_ID  the OAuth Web client ID (see SETUP-GOOGLE.md);
 //                            without it the Google button explains it is not set up
+//   IINVTY_CUSTOM_DOMAIN     e.g. app.iinvty.com: build for that address (served
+//                            from its root) and publish a CNAME file for it.
+//                            Its DNS needs a CNAME record to <owner>.github.io.
 // Without IINVTY_BACKEND_URL it refuses to publish unless --trial is given.
 //
 // Publishing adds one commit on top of gh-pages; history is never rewritten.
@@ -26,7 +29,13 @@ const read = (cmd, opts = {}) => execSync(cmd, { cwd: root, encoding: 'utf8', ..
 
 const remote = read('git remote get-url origin');
 const repo = remote.replace(/\.git$/, '').split('/').pop();
-const env = { ...process.env, VITE_BASE_PATH: `/${repo}/` };
+const customDomain = (process.env.IINVTY_CUSTOM_DOMAIN || '').trim().toLowerCase();
+if (customDomain && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(customDomain)) {
+  console.error(`[deploy:pages] IINVTY_CUSTOM_DOMAIN must be a bare host name such as app.iinvty.com, not "${customDomain}".`);
+  process.exit(1);
+}
+// On its own domain the site is served from the root, not /<repo>/.
+const env = { ...process.env, VITE_BASE_PATH: customDomain ? '/' : `/${repo}/` };
 if (process.env.IINVTY_BACKEND_URL) env.VITE_API_BASE_URL = process.env.IINVTY_BACKEND_URL;
 if (process.env.IINVTY_AI_URL) env.VITE_PCF_API_BASE_URL = process.env.IINVTY_AI_URL;
 if (process.env.IINVTY_GOOGLE_CLIENT_ID) env.VITE_GOOGLE_CLIENT_ID = process.env.IINVTY_GOOGLE_CLIENT_ID;
@@ -77,6 +86,9 @@ try {
   }
   cpSync(path.join(frontend, 'dist'), work, { recursive: true });
   writeFileSync(path.join(work, '.nojekyll'), '');   // serve files as built, no Jekyll
+  // Written on every publish: the folder is cleared above, and a missing CNAME
+  // file would take the site off its custom domain.
+  if (customDomain) writeFileSync(path.join(work, 'CNAME'), `${customDomain}\n`);
 
   run('git add -A', { cwd: work });
   if (read('git status --porcelain', { cwd: work }) === '') {
@@ -86,7 +98,7 @@ try {
     run(`git push origin ${branch}`, { cwd: work });
   }
   const owner = remote.replace(/\.git$/, '').split(/[/:]/).slice(-2)[0];
-  console.log(`[deploy:pages] Done: https://${owner.toLowerCase()}.github.io/${repo}/`);
+  console.log(`[deploy:pages] Done: ${customDomain ? `https://${customDomain}/` : `https://${owner.toLowerCase()}.github.io/${repo}/`}`);
 } finally {
   if (existsSync(work)) run(`git worktree remove --force "${work}"`);
 }

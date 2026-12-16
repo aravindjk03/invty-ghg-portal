@@ -31,7 +31,13 @@ type AuthMethod = 'email' | 'mobile';
  * is never asked for an OAuth client ID: that is the operator's setting, not
  * theirs, and a button that cannot work is worse than no button.
  */
-const GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID;
+const BUILD_GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID;
+
+/** A reset link carries its token in the #fragment: #reset=<token>. */
+function readResetToken(): string | null {
+  const match = /(?:^#|&)reset=([A-Za-z0-9_-]{20,200})/.exec(window.location.hash);
+  return match ? match[1] : null;
+}
 
 export default function LoginPage({ onNavigate }: LoginPageProps) {
   const { setCurrentUser, setCompanyName, addToast } = useGHG();
@@ -66,7 +72,13 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
       : status.reachable ? 'server'
         : BROWSER_TRIAL_ALLOWED ? 'trial' : 'unavailable';
   const mobileOffered = mode === 'server' && !!status?.methods.mobile;
+  // The server publishes its Google client id, so the button appears without
+  // rebuilding the website; a build-time id still works for older servers.
+  const GOOGLE_CLIENT_ID = status?.providers?.googleClientId || BUILD_GOOGLE_CLIENT_ID;
   const googleOffered = mode === 'server' && !!status?.methods.google && !!GOOGLE_CLIENT_ID;
+  const microsoftClientId = mode === 'server' ? status?.providers?.microsoftClientId ?? null : null;
+  const resetByEmail = mode === 'server' && !!status?.providers?.passwordReset;
+  const [microsoftLoading, setMicrosoftLoading] = useState(false);
 
   // Browser trial: a name and an organisation, nothing else.
   const lastTrial = authService.lastTrialProfile();
@@ -85,6 +97,63 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
 
   // Forgot password panel
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSent, setForgotSent] = useState<string | null>(null);
+  const [forgotError, setForgotError] = useState<string | null>(null);
+  const [forgotBusy, setForgotBusy] = useState(false);
+
+  // Arriving from a reset email
+  const [resetToken, setResetToken] = useState<string | null>(readResetToken);
+  useEffect(() => {
+    // Out of the address bar and history, so the link is not shared or reused by accident.
+    if (readResetToken()) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, []);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetPasswordAgain, setResetPasswordAgain] = useState('');
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+
+  const openForgot = () => {
+    setForgotEmail(email);
+    setForgotSent(null);
+    setForgotError(null);
+    setForgotOpen(true);
+  };
+
+  const submitForgot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotBusy(true);
+    setForgotError(null);
+    try {
+      setForgotSent(await authService.requestPasswordReset(forgotEmail));
+    } catch (err: any) {
+      setForgotError(err?.message || 'The reset link could not be requested.');
+    } finally {
+      setForgotBusy(false);
+    }
+  };
+
+  const submitReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (resetPassword.length < 12) { setResetError('Use at least 12 characters.'); return; }
+    if (resetPassword !== resetPasswordAgain) { setResetError('The two passwords do not match.'); return; }
+    setResetBusy(true);
+    setResetError(null);
+    try {
+      const message = await authService.resetPassword(resetToken!, resetPassword);
+      setResetToken(null);
+      setResetPassword('');
+      setResetPasswordAgain('');
+      setAuthMethod('email');
+      setEmailMode('signin');
+      setPassword('');
+      addToast('success', message);
+    } catch (err: any) {
+      setResetError(err?.message || 'The password could not be changed.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
 
   // Pre-fill remembered email
   useEffect(() => {
@@ -312,6 +381,45 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
   };
 
   // ─────────────────────────────────────────────────────────────
+  // Sign in with Microsoft (Teams, Outlook, Microsoft 365, personal accounts).
+  // Microsoft's library is loaded only when the button is pressed.
+  const handleMicrosoftSignIn = async () => {
+    if (!microsoftClientId) return;
+    setError(null);
+    setMicrosoftLoading(true);
+    try {
+      const { PublicClientApplication, BrowserAuthError } = await import('@azure/msal-browser');
+      const tenant = status?.providers?.microsoftTenant || 'common';
+      const app = new PublicClientApplication({
+        auth: {
+          clientId: microsoftClientId,
+          authority: `https://login.microsoftonline.com/${encodeURIComponent(tenant)}`,
+          redirectUri: `${window.location.origin}${import.meta.env.BASE_URL}auth-redirect.html`,
+        },
+        cache: { cacheLocation: 'sessionStorage' },
+      });
+      await app.initialize();
+      let idToken = '';
+      try {
+        const result = await app.loginPopup({ scopes: ['openid', 'profile', 'email'], prompt: 'select_account' });
+        idToken = result.idToken;
+      } catch (err: any) {
+        const code = err instanceof BrowserAuthError ? err.errorCode : String(err?.errorCode || '');
+        if (code === 'user_cancelled') throw new Error('Microsoft sign-in was closed before it finished.');
+        if (code === 'popup_window_error' || code === 'empty_window_error') {
+          throw new Error('Your browser blocked the Microsoft window. Allow pop-ups for this site and try again.');
+        }
+        throw new Error('Microsoft sign-in did not complete. Try again, or use your email address.');
+      }
+      const authRes = await authService.microsoftAuth({ idToken, companyName: company.trim() || undefined });
+      handleAuthSuccess(authRes.user, `Signed in with Microsoft as ${authRes.user.email}`);
+    } catch (err: any) {
+      setError(err?.message || 'Could not complete Microsoft sign-in.');
+    } finally {
+      setMicrosoftLoading(false);
+    }
+  };
+
   // 4. REAL Official Google OAuth 2.0 Flow
   // ─────────────────────────────────────────────────────────────
   const handleLaunchRealGoogleAuth = async () => {
@@ -732,7 +840,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                     </label>
                     <button
                       type="button"
-                      onClick={() => setForgotOpen(true)}
+                      onClick={openForgot}
                       className="text-blue-600 hover:underline font-medium"
                     >
                       Forgot password?
@@ -894,8 +1002,8 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                 One button, and only where the operator has configured a client
                 ID. Google's own SDK can render a second button of its own, so
                 this page never asks it to. */}
-            {googleOffered && (
-            <div className="w-full my-4">
+            {(googleOffered || microsoftClientId) && (
+            <div className="w-full my-4 space-y-2.5">
               <div className="flex items-center gap-3 w-full my-3">
                 <div className="w-full h-px bg-gray-200"></div>
                 <span className="text-xs text-gray-400 uppercase tracking-wider font-semibold whitespace-nowrap">
@@ -904,6 +1012,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                 <div className="w-full h-px bg-gray-200"></div>
               </div>
 
+              {googleOffered && (
               <button
                 type="button"
                 onClick={() => handleLaunchRealGoogleAuth()}
@@ -939,6 +1048,33 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                   </>
                 )}
               </button>
+              )}
+
+              {microsoftClientId && (
+              <button
+                type="button"
+                onClick={handleMicrosoftSignIn}
+                disabled={loading || microsoftLoading}
+                className="w-full h-11 rounded-full border border-gray-300 hover:bg-slate-50 transition-all flex items-center justify-center gap-3 text-xs sm:text-sm font-semibold text-gray-700 shadow-sm"
+              >
+                {microsoftLoading ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin text-blue-600" />
+                    <span>Connecting to Microsoft...</span>
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-4 h-4" viewBox="0 0 23 23" aria-hidden="true">
+                      <path fill="#f25022" d="M1 1h10v10H1z" />
+                      <path fill="#7fba00" d="M12 1h10v10H12z" />
+                      <path fill="#00a4ef" d="M1 12h10v10H1z" />
+                      <path fill="#ffb900" d="M12 12h10v10H12z" />
+                    </svg>
+                    <span>Sign in with Microsoft (Teams / Outlook)</span>
+                  </>
+                )}
+              </button>
+              )}
             </div>
             )}
 
@@ -949,22 +1085,53 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
       </div>
 
       {/* ── FORGOT PASSWORD ────────────────────────────────────────
-          No email is sent, because no mail service is connected. Saying
-          "instructions dispatched" would leave someone waiting for a message
-          that is never coming, so this says what is actually true and offers
-          the one route that works. */}
+          Where the server can send email, a single-use link is emailed.
+          Where it cannot, this says so and offers the one route that works,
+          rather than claiming a message is on its way. */}
       {forgotOpen && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-gray-200 p-6 max-w-sm w-full">
-            <h3 className="text-base font-bold text-gray-900 mb-1">Can&apos;t sign in?</h3>
-            <p className="text-xs text-gray-600 leading-relaxed mb-3">
-              Password reset by email is not available yet: no mail service is
-              connected, so no reset link can reach you.
-            </p>
-            <p className="text-xs text-gray-600 leading-relaxed mb-4">
-              Ask your administrator to reset it. They can set a one-time password
-              that you change the first time you sign in.
-            </p>
+          <div className="bg-white rounded-2xl shadow-xl border border-gray-200 p-6 max-w-sm w-full" role="dialog" aria-modal="true" aria-labelledby="forgot-title">
+            <h3 id="forgot-title" className="text-base font-bold text-gray-900 mb-1">Reset your password</h3>
+            {resetByEmail ? (
+              forgotSent ? (
+                <p className="text-xs text-gray-600 leading-relaxed mb-4">{forgotSent}</p>
+              ) : (
+                <form onSubmit={submitForgot} className="space-y-3 mb-1">
+                  <p className="text-xs text-gray-600 leading-relaxed">
+                    Enter the email address you sign in with. We&apos;ll send a link to choose a new password.
+                  </p>
+                  <input
+                    type="email"
+                    required
+                    autoFocus
+                    autoComplete="email"
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    placeholder="you@company.com"
+                    className="w-full h-10 px-3 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  {forgotError && <p className="text-xs text-red-600">{forgotError}</p>}
+                  <button
+                    type="submit"
+                    disabled={forgotBusy}
+                    className="w-full h-10 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
+                  >
+                    {forgotBusy ? <Loader2 size={16} className="animate-spin" /> : null}
+                    Send reset link
+                  </button>
+                </form>
+              )
+            ) : (
+              <>
+                <p className="text-xs text-gray-600 leading-relaxed mb-3">
+                  Password reset by email is not set up on this site yet, so no reset link can reach you.
+                </p>
+                <p className="text-xs text-gray-600 leading-relaxed mb-4">
+                  Ask your administrator to reset it. They can set a one-time password
+                  that you change the first time you sign in.
+                </p>
+              </>
+            )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
@@ -975,6 +1142,59 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ── CHOOSE A NEW PASSWORD (from a reset email) ─────────── */}
+      {resetToken && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form onSubmit={submitReset} className="bg-white rounded-2xl shadow-xl border border-gray-200 p-6 max-w-sm w-full space-y-3" role="dialog" aria-modal="true" aria-labelledby="reset-title">
+            <h3 id="reset-title" className="text-base font-bold text-gray-900">Choose a new password</h3>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              At least 12 characters. Every device signed in to your account will be signed out.
+            </p>
+            <input
+              type="password"
+              required
+              autoFocus
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={200}
+              value={resetPassword}
+              onChange={(e) => setResetPassword(e.target.value)}
+              placeholder="New password"
+              className="w-full h-10 px-3 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <input
+              type="password"
+              required
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={200}
+              value={resetPasswordAgain}
+              onChange={(e) => setResetPasswordAgain(e.target.value)}
+              placeholder="New password again"
+              className="w-full h-10 px-3 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            {resetError && <p className="text-xs text-red-600">{resetError}</p>}
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setResetToken(null)}
+                className="px-4 py-2 text-xs font-medium text-gray-600 hover:bg-gray-100 rounded-full"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={resetBusy}
+                className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-full flex items-center gap-2 disabled:opacity-60"
+              >
+                {resetBusy ? <Loader2 size={14} className="animate-spin" /> : null}
+                Save new password
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

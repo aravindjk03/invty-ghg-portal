@@ -397,6 +397,9 @@ test('admin console: companies listed, extend and change plan logged; staff only
   const row = list.body.orgs.find((o) => o.id === org.id);
   assert.equal(row.plan, 'trial');
   assert.equal(row.adminEmail, 'ops-org@example.com');
+  // Staff accounts' own workspaces are not client companies.
+  const me = await call('GET', '/org', { token: staff });
+  assert.ok(!list.body.orgs.some((o) => o.id === me.body.org.id), 'staff workspace listed as a company');
 
   let r = await call('POST', `/ops/orgs/${org.id}/extend`, { token: staff, body: { days: 10 } });
   assert.equal(r.status, 200);

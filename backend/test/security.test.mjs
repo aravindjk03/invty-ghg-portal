@@ -163,3 +163,9 @@ test('development seeds sample accounts only when a password is supplied', async
     await seeded.stop();
   }
 });
+
+test('production refuses to start without a permanent database (no silent data loss)', async () => {
+  const { DATABASE_URL, DATABASE_URL_UNPOOLED, ...rest } = production(newDbFile());
+  delete rest.IINVTY_DB_FILE;
+  await assert.rejects(startServer(rest), /permanent database/);
+});

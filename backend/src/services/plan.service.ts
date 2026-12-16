@@ -586,7 +586,11 @@ export async function listOrgs(search = '') {
       (SELECT COUNT(*) FROM org_members m WHERE m.org_id = o.id) AS members,
       (SELECT MAX(u.last_login_at) FROM org_members m JOIN users u ON u.id = m.user_id WHERE m.org_id = o.id) AS last_active,
       (SELECT MIN(u.email) FROM org_members m JOIN users u ON u.id = m.user_id WHERE m.org_id = o.id AND m.role = 'admin') AS admin_email
-    FROM organizations o WHERE o.name ${like} ? ORDER BY o.created_at DESC LIMIT 200`, q);
+    FROM organizations o WHERE o.name ${like} ?
+      -- Customers only: a staff account's own workspace is not a client company.
+      AND EXISTS (SELECT 1 FROM org_members m JOIN users u ON u.id = m.user_id
+        WHERE m.org_id = o.id AND u.role NOT IN ('ADMIN', 'SECURITY', 'OPERATOR'))
+    ORDER BY o.created_at DESC LIMIT 200`, q);
   const out = [];
   for (const r of rows) {
     const s = await planSummary(r.id);

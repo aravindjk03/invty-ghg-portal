@@ -43,6 +43,29 @@ const envSchema = z.object({
   ACCESS_TOKEN_TTL: z.string().default('12h'),
   /** Google OAuth client id. Sign-in with Google is disabled when unset. */
   GOOGLE_CLIENT_ID: z.string().optional(),
+  /**
+   * Microsoft (Entra ID) application (client) id, for "Sign in with Microsoft"
+   * (Teams, Outlook, Microsoft 365 and personal Microsoft accounts). Disabled when unset.
+   */
+  MICROSOFT_CLIENT_ID: z.string().optional(),
+  /**
+   * Which Microsoft accounts may sign in: 'common' (any work/school or personal
+   * account, the default), 'organizations', 'consumers', or one tenant's id.
+   */
+  MICROSOFT_TENANT_ID: z.string().optional(),
+  /** Test-only override of Microsoft's signing-key address. Ignored in production. */
+  MICROSOFT_JWKS_URL: z.string().optional(),
+  /**
+   * Email for password-reset links. RESEND_API_KEY sends through Resend's HTTPS
+   * API (works on hosts that block mail ports, like Render's free plan).
+   * MAIL_FROM is the sender, e.g. "IINVTY <no-reply@iinvty.com>".
+   */
+  RESEND_API_KEY: z.string().optional(),
+  MAIL_FROM: z.string().optional(),
+  /** 'console' prints emails to the log instead of sending them. Not allowed in production. */
+  MAIL_PROVIDER: z.enum(['resend', 'console']).optional(),
+  /** The public address of the customer portal; reset links point here. */
+  APP_PUBLIC_URL: z.string().optional(),
   /** Minimum password length accepted at registration. */
   MIN_PASSWORD_LENGTH: z.string().transform((v) => parseInt(v, 10)).prefault('12'),
   DATA_DIR: z.string().optional(),
@@ -85,10 +108,17 @@ if (!parsedEnv.success) {
 
 export const env = parsedEnv.data;
 
-if (env.NODE_ENV === 'production' && !env.DATABASE_URL) {
-  console.warn('\n[CONFIG WARNING] DATABASE_URL is not set: accounts and logs go to a SQLite file. On a host '
-    + 'whose disk is wiped on restart (Render/Koyeb free) they will be LOST. Set DATABASE_URL to a Postgres '
-    + 'database (see DEPLOY.md).\n');
+// In production, accounts and inventories must survive a restart. A server that
+// silently fell back to a SQLite file on a host whose disk is wiped (Render
+// free) lost every company's data on its next restart, so it now refuses to
+// start. A deliberate SQLite file on a persistent disk (IINVTY_DB_FILE, e.g. a
+// Docker volume) is still accepted.
+const ephemeralDb = env.NODE_ENV === 'production' && !env.DATABASE_URL && !process.env.IINVTY_DB_FILE;
+if (ephemeralDb) {
+  console.error('\n[CRITICAL CONFIG ERROR] Refusing to start in production without a permanent database.\n'
+    + '  Set DATABASE_URL (and DATABASE_URL_UNPOOLED) to your Postgres/Neon connection strings (see DEPLOY.md),\n'
+    + '  or IINVTY_DB_FILE to a SQLite file on a disk that survives restarts.\n');
+  process.exit(1);
 }
 
 if (env.NODE_ENV === 'production') {
@@ -100,6 +130,9 @@ if (env.NODE_ENV === 'production') {
   if (env.API_SECRET_KEY === 'invty_secure_dev_key_2026_ghg_protocol') {
     fatal.push('API_SECRET_KEY is still the development default.');
   }
+  if (env.MAIL_PROVIDER === 'console') {
+    fatal.push('MAIL_PROVIDER=console would print password-reset links to the log. Use RESEND_API_KEY instead.');
+  }
 
   if (fatal.length > 0) {
     console.error('[CRITICAL CONFIG ERROR] Refusing to start in production:');
@@ -109,3 +142,7 @@ if (env.NODE_ENV === 'production') {
 }
 
 export const isGoogleSignInEnabled = Boolean(env.GOOGLE_CLIENT_ID);
+export const isMicrosoftSignInEnabled = Boolean(env.MICROSOFT_CLIENT_ID);
+/** Password-reset emails can actually be delivered. */
+export const isPasswordResetEnabled = Boolean(env.APP_PUBLIC_URL || env.NODE_ENV !== 'production')
+  && (env.MAIL_PROVIDER === 'console' || Boolean(env.RESEND_API_KEY && env.MAIL_FROM));
