@@ -90,6 +90,10 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
   const [pendingUser, setPendingUser] = useState<User | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [newPasswordAgain, setNewPasswordAgain] = useState('');
+  // The one-time password, asked for when the account arrived through Google
+  // or Microsoft and so typed no password on this page.
+  const [oneTimePassword, setOneTimePassword] = useState('');
+  const needsOneTime = !!pendingUser && !password;
 
   // Shared UI state
   const [loading, setLoading] = useState(false);
@@ -357,19 +361,25 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
       setError('The two passwords do not match.');
       return;
     }
-    if (newPassword === password) {
+    const current = password || oneTimePassword;
+    if (!current) {
+      setError('Enter the one-time password you were given.');
+      return;
+    }
+    if (newPassword === current) {
       setError('Please choose a password different from the one you were given.');
       return;
     }
     setLoading(true);
     try {
-      await authService.changePassword(password, newPassword);
+      await authService.changePassword(current, newPassword);
       // This session stays signed in; reload the account so the flag clears.
       const fresh = (await authService.verifySession()) ?? pendingUser!;
       const user = { ...fresh, mustChangePassword: false };
       authService.setSession(user, authService.getToken() ?? '');
       setPendingUser(null);
       setPassword('');
+      setOneTimePassword('');
       setNewPassword('');
       setNewPasswordAgain('');
       handleAuthSuccess(user, 'Your new password is set.');
@@ -386,6 +396,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
   const handleMicrosoftSignIn = async () => {
     if (!microsoftClientId) return;
     setError(null);
+    setPassword(''); // nothing typed on the email form is this account's password
     setMicrosoftLoading(true);
     try {
       const { PublicClientApplication, BrowserAuthError } = await import('@azure/msal-browser');
@@ -433,6 +444,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
     }
 
     setGoogleLoading(true);
+    setPassword(''); // nothing typed on the email form is this account's password
 
     try {
       // Use Google Identity Services OAuth 2.0 Token Client (Official Google SDK)
@@ -550,7 +562,9 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
               <form onSubmit={handleSetNewPassword} className="w-full space-y-3.5">
                 <h2 className="text-xl sm:text-2xl text-gray-900 font-bold tracking-tight text-center">Set a new password</h2>
                 <p className="text-xs sm:text-sm text-gray-500 text-center">
-                  The password you signed in with was given to you once. Choose your own before you continue.
+                  {needsOneTime
+                    ? 'This account still has the one-time password it was given. Enter it, then choose your own.'
+                    : 'The password you signed in with was given to you once. Choose your own before you continue.'}
                 </p>
             {error && (
               <div role="alert" className="w-full mt-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2.5 text-xs text-red-700 font-medium">
@@ -558,6 +572,22 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                 <span>{error}</span>
               </div>
             )}
+                {needsOneTime && (
+                <div className="flex items-center w-full border border-gray-300 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition-all h-11 rounded-full px-4 gap-2.5">
+                  <KeyRound size={15} className="text-gray-400 flex-shrink-0" />
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="One-time password"
+                    aria-label="One-time password"
+                    value={oneTimePassword}
+                    onChange={(e) => setOneTimePassword(e.target.value)}
+                    className="bg-transparent text-gray-800 placeholder-gray-400 outline-none text-xs sm:text-sm w-full"
+                    required
+                    disabled={loading}
+                  />
+                </div>
+                )}
                 <div className="flex items-center w-full border border-gray-300 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition-all h-11 rounded-full px-4 gap-2.5">
                   <KeyRound size={15} className="text-gray-400 flex-shrink-0" />
                   <input
