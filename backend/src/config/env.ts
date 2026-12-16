@@ -85,10 +85,17 @@ if (!parsedEnv.success) {
 
 export const env = parsedEnv.data;
 
-if (env.NODE_ENV === 'production' && !env.DATABASE_URL) {
-  console.warn('\n[CONFIG WARNING] DATABASE_URL is not set: accounts and logs go to a SQLite file. On a host '
-    + 'whose disk is wiped on restart (Render/Koyeb free) they will be LOST. Set DATABASE_URL to a Postgres '
-    + 'database (see DEPLOY.md).\n');
+// In production, accounts and inventories must survive a restart. A server that
+// silently fell back to a SQLite file on a host whose disk is wiped (Render
+// free) lost every company's data on its next restart, so it now refuses to
+// start. A deliberate SQLite file on a persistent disk (IINVTY_DB_FILE, e.g. a
+// Docker volume) is still accepted.
+const ephemeralDb = env.NODE_ENV === 'production' && !env.DATABASE_URL && !process.env.IINVTY_DB_FILE;
+if (ephemeralDb) {
+  console.error('\n[CRITICAL CONFIG ERROR] Refusing to start in production without a permanent database.\n'
+    + '  Set DATABASE_URL (and DATABASE_URL_UNPOOLED) to your Postgres/Neon connection strings (see DEPLOY.md),\n'
+    + '  or IINVTY_DB_FILE to a SQLite file on a disk that survives restarts.\n');
+  process.exit(1);
 }
 
 if (env.NODE_ENV === 'production') {
