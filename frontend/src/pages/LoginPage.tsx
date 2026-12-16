@@ -93,7 +93,10 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
   // The one-time password, asked for when the account arrived through Google
   // or Microsoft and so typed no password on this page.
   const [oneTimePassword, setOneTimePassword] = useState('');
-  const needsOneTime = !!pendingUser && !password;
+  // Google or Microsoft has just confirmed this account's email, so the
+  // server lets it replace a one-time password without typing it.
+  const [providerVerified, setProviderVerified] = useState(false);
+  const needsOneTime = !!pendingUser && !password && !providerVerified;
 
   // Sign-up waiting for the 6-digit code emailed to this address.
   const [signupCodeFor, setSignupCodeFor] = useState<string | null>(null);
@@ -226,6 +229,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setProviderVerified(false);
 
     if (emailMode === 'signin') {
       if (!email.trim() || !email.includes('@')) {
@@ -404,11 +408,11 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
       return;
     }
     const current = password || oneTimePassword;
-    if (!current) {
+    if (!current && !providerVerified) {
       setError('Enter the one-time password you were given.');
       return;
     }
-    if (newPassword === current) {
+    if (current && newPassword === current) {
       setError('Please choose a password different from the one you were given.');
       return;
     }
@@ -426,6 +430,12 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
       setNewPasswordAgain('');
       handleAuthSuccess(user, 'Your new password is set.');
     } catch (err: any) {
+      if (providerVerified && !current && err.message === 'Enter your current password.') {
+        // The Google or Microsoft sign-in is over 15 minutes old.
+        setProviderVerified(false);
+        setError('That sign-in has expired for this step. Sign in with Google or Microsoft again, or enter the one-time password.');
+        return;
+      }
       setError(err.message || 'The password could not be changed.');
     } finally {
       setLoading(false);
@@ -439,6 +449,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
     if (!microsoftClientId) return;
     setError(null);
     setPassword(''); // nothing typed on the email form is this account's password
+    setProviderVerified(true);
     setMicrosoftLoading(true);
     try {
       const { PublicClientApplication, BrowserAuthError } = await import('@azure/msal-browser');
@@ -487,6 +498,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
 
     setGoogleLoading(true);
     setPassword(''); // nothing typed on the email form is this account's password
+    setProviderVerified(true);
 
     try {
       // Use Google Identity Services OAuth 2.0 Token Client (Official Google SDK)
@@ -606,7 +618,9 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
                 <p className="text-xs sm:text-sm text-gray-500 text-center">
                   {needsOneTime
                     ? 'This account still has the one-time password it was given. Enter it, then choose your own.'
-                    : 'The password you signed in with was given to you once. Choose your own before you continue.'}
+                    : providerVerified && !password
+                      ? 'Your Google or Microsoft account has confirmed it is you. Choose your own password to replace the one-time password.'
+                      : 'The password you signed in with was given to you once. Choose your own before you continue.'}
                 </p>
             {error && (
               <div role="alert" className="w-full mt-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2.5 text-xs text-red-700 font-medium">

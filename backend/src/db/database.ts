@@ -545,7 +545,11 @@ class DatabaseService {
     return this.toSafeUser(user);
   }
 
-  public async createSession(userId: string, expiresInDays = 7): Promise<string> {
+  /**
+   * `via` records how the session was opened ('google', 'microsoft'); it is
+   * read only to decide whether a provider has just proved who this is.
+   */
+  public async createSession(userId: string, expiresInDays = 7, via?: 'google' | 'microsoft'): Promise<string> {
     await this.db.run('UPDATE users SET last_login_at = ? WHERE id = ?', new Date().toISOString(), userId);
     const token = crypto.randomBytes(32).toString('hex');
     const now = new Date();
@@ -553,10 +557,21 @@ class DatabaseService {
 
     
     await this.db.run(`
-      INSERT INTO sessions (token, user_id, created_at, expires_at)
-      VALUES (?, ?, ?, ?)
-    `, token, userId, now.toISOString(), expiresAt.toISOString());
+      INSERT INTO sessions (token, user_id, created_at, expires_at, via)
+      VALUES (?, ?, ?, ?, ?)
+    `, token, userId, now.toISOString(), expiresAt.toISOString(), via ?? null);
     return token;
+  }
+
+  /**
+   * True when this session was opened through Google or Microsoft in the last
+   * `minutes` minutes: the provider has just confirmed the account's email.
+   */
+  public async isFreshProviderSession(token: string, userId: string, minutes = 15): Promise<boolean> {
+    const row = await this.db.get<{ via: string | null; created_at: string }>(
+      'SELECT via, created_at FROM sessions WHERE token = ? AND user_id = ?', token, userId);
+    if (!row || (row.via !== 'google' && row.via !== 'microsoft')) return false;
+    return Date.now() - new Date(row.created_at).getTime() < minutes * 60_000;
   }
 
   // ── Entitlements ──────────────────────────────────────────────────────────
