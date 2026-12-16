@@ -64,6 +64,16 @@ services:
       # only accepted when the token was issued to this client.
       - key: GOOGLE_CLIENT_ID
         sync: false
+      # Sign in with Microsoft (Teams / Outlook / Microsoft 365): the Application
+      # (client) ID of your Entra ID app (SETUP-SIGN-IN-AND-EMAIL.md). Off when empty.
+      - key: MICROSOFT_CLIENT_ID
+        sync: false
+      # Password-reset emails through Resend's HTTPS API (Render's free plan
+      # blocks mail ports). MAIL_FROM e.g. "IINVTY <no-reply@iinvty.com>".
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
       # Plans (docs/product/plans-and-onboarding.md). Changed here, never in the browser.
       # AI product estimates a company on Free gets, in total.
       - key: FREE_ESTIMATE_LIMIT

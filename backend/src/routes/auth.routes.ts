@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { authController } from '../controllers/auth.controller';
-import { authRateLimiter } from '../middleware/rateLimiter';
+import { authRateLimiter, resetRequestLimiter } from '../middleware/rateLimiter';
 import { requireAuth } from '../middleware/requireAuth';
-import { env } from '../config/env';
+import { env, isMicrosoftSignInEnabled, isPasswordResetEnabled } from '../config/env';
 
 const router = Router();
 
@@ -14,6 +14,13 @@ router.post('/login', authRateLimiter, authController.login);
 
 // POST /api/v1/auth/google - Official Google Sign-In & Verification
 router.post('/google', authRateLimiter, authController.googleAuth);
+
+// POST /api/v1/auth/microsoft - Microsoft (Teams / Microsoft 365 / personal) sign-in
+router.post('/microsoft', authRateLimiter, authController.microsoftAuth);
+
+// Password reset by email
+router.post('/forgot-password', resetRequestLimiter, authController.forgotPassword);
+router.post('/reset-password', authRateLimiter, authController.resetPassword);
 
 // POST /api/v1/auth/mobile/send-otp - Dispatch 6-digit numeric OTP
 router.post('/mobile/send-otp', authRateLimiter, authController.sendMobileOtp);
@@ -28,7 +35,20 @@ router.post('/mobile/verify-otp', authRateLimiter, authController.verifyMobileOt
 router.get('/status', (_req, res) => {
   res.json({
     success: true,
-    methods: { email: true, google: Boolean(env.GOOGLE_CLIENT_ID), mobile: false },
+    methods: {
+      email: true,
+      google: Boolean(env.GOOGLE_CLIENT_ID),
+      microsoft: isMicrosoftSignInEnabled,
+      passwordReset: isPasswordResetEnabled,
+      mobile: false,
+    },
+    // Client ids are public by design (they appear in every sign-in page);
+    // sending them here means the website needs no rebuild to show the buttons.
+    providers: {
+      googleClientId: env.GOOGLE_CLIENT_ID || null,
+      microsoftClientId: env.MICROSOFT_CLIENT_ID || null,
+      microsoftTenant: (env.MICROSOFT_TENANT_ID || 'common').trim(),
+    },
   });
 });
 

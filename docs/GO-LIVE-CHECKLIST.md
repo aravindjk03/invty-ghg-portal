@@ -57,6 +57,17 @@ The repository is linked to Neon project `hidden-fire-39540730`, branch
 
 **Check:** the backend log shows no Google warnings. The full test is in step 5.
 
+### 4b. Microsoft sign-in and password-reset email (about 20 minutes)
+
+- [ ] Follow [SETUP-SIGN-IN-AND-EMAIL.md](../SETUP-SIGN-IN-AND-EMAIL.md):
+      add the portal's address to the Google client's JavaScript origins,
+      register the Microsoft app (`MICROSOFT_CLIENT_ID`), and connect Resend
+      (`RESEND_API_KEY`, `MAIL_FROM`).
+
+**Check:** the sign-in page shows **Sign in with Microsoft**. **Forgot
+password?** asks for an email address, and the email arrives and resets the
+password.
+
 ### 5. Website: publish with the real addresses
 
 ```bash

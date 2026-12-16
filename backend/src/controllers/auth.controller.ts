@@ -2,7 +2,9 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import crypto from 'crypto';
 import { dbService, normalisePhone } from '../db/database';
-import { env } from '../config/env';
+import { env, isPasswordResetEnabled } from '../config/env';
+import { verifyMicrosoftIdToken } from '../services/microsoft.service';
+import { passwordResetMessage, sendMail } from '../services/mail.service';
 import { bumpUsage, countAdmins as countActiveAdmins, recordEvent } from '../services/ops.service';
 
 /**
@@ -63,6 +65,22 @@ const changePasswordSchema = z.object({
 });
 
 const deleteAccountSchema = z.object({ confirmEmail: z.string().min(3).max(320) });
+
+const microsoftAuthSchema = z.object({
+  idToken: z.string().min(20).max(20_000),
+  companyName: z.string().trim().max(200).optional(),
+});
+
+const forgotPasswordSchema = z.object({ email: z.string().trim().email().max(320) });
+
+const resetPasswordSchema = z.object({
+  token: z.string().min(20).max(200),
+  password: z.string().min(12, 'Password must be at least 12 characters')
+    .max(200, 'Password must be at most 200 characters'),
+});
+
+/** The same reply whether or not the address has an account. */
+const FORGOT_REPLY = 'If that address has an account, a reset link is on its way. Check your inbox and spam folder.';
 
 const loginSchema = z.object({
   email: z.string().email('Valid email is required'),
@@ -525,6 +543,112 @@ export const authController = {
           message: 'Google authentication processing failed.',
         },
       });
+    }
+  },
+
+  // Sign in with Microsoft (Teams, Outlook, Microsoft 365, personal accounts)
+  microsoftAuth: async (req: Request, res: Response) => {
+    try {
+      const parsed = microsoftAuthSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Microsoft sign-in did not return a token. Please try again.' } });
+        return;
+      }
+
+      let result;
+      try {
+        result = await verifyMicrosoftIdToken(parsed.data.idToken);
+      } catch (error) {
+        console.error('[AUTH MICROSOFT] Could not reach Microsoft to verify the token:', (error as Error)?.message);
+        res.status(502).json({ success: false, error: { code: 'MICROSOFT_UNREACHABLE', message: 'Could not reach Microsoft to confirm the sign-in. Please try again.' } });
+        return;
+      }
+
+      if (!result.ok) {
+        await recordEvent({ type: 'auth.microsoft_failed', req, detail: { reason: result.reason } });
+        const messages: Record<typeof result.reason, [number, string, string]> = {
+          not_configured: [404, 'MICROSOFT_DISABLED', 'Microsoft sign-in is not set up on this server.'],
+          invalid: [401, 'MICROSOFT_TOKEN_INVALID', 'Microsoft could not confirm this sign-in. Please try again.'],
+          tenant: [403, 'MICROSOFT_TENANT_NOT_ALLOWED', 'Accounts from your organisation cannot sign in here. Use your email address instead.'],
+          no_email: [403, 'MICROSOFT_EMAIL_UNVERIFIED', 'Microsoft did not confirm an email address for this account. Use your email address instead, or ask your IT team.'],
+        };
+        const [status, code, message] = messages[result.reason];
+        res.status(status).json({ success: false, error: { code, message } });
+        return;
+      }
+
+      const { email, name } = result.identity;
+      const safeUser = await dbService.findOrCreateMicrosoftUser({
+        email,
+        name: name || email.split('@')[0],
+        companyName: parsed.data.companyName,
+      });
+
+      if (await refuseSuspended(req, res, safeUser, 'microsoft')) return;
+      const token = await dbService.createSession(safeUser.id);
+      await signedIn(req, safeUser.id, 'microsoft');
+
+      res.status(200).json({ success: true, message: `Signed in with Microsoft as ${safeUser.email}.`, user: safeUser, token });
+    } catch (error) {
+      console.error('[AUTH MICROSOFT ERROR]', (error as Error)?.message);
+      res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: 'Microsoft sign-in could not be completed.' } });
+    }
+  },
+
+  // Forgot password: emails a single-use link. The reply never says whether
+  // the address has an account, and is sent before the email goes out so its
+  // timing does not tell either.
+  forgotPassword: async (req: Request, res: Response) => {
+    if (!isPasswordResetEnabled) {
+      res.status(503).json({ success: false, error: { code: 'RESET_UNAVAILABLE', message: 'Password reset by email is not set up on this server. Ask your administrator to reset your password.' } });
+      return;
+    }
+    const parsed = forgotPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email address.' } });
+      return;
+    }
+    res.status(200).json({ success: true, message: FORGOT_REPLY });
+
+    try {
+      const user = await dbService.findUserByEmail(parsed.data.email.toLowerCase());
+      if (!user || user.status === 'suspended') {
+        await recordEvent({ type: 'auth.reset_requested', req, detail: { known: false } });
+        return;
+      }
+      const token = await dbService.createPasswordReset(user.id);
+      if (!token) return; // one was sent moments ago
+      const base = (env.APP_PUBLIC_URL || 'http://localhost:5173').trim().replace(/\/+$/, '');
+      // The token travels in the #fragment, which browsers never send to a
+      // server, so it does not end up in access logs or Referer headers.
+      const link = `${base}/?page=login#reset=${token}`;
+      const sent = await sendMail(passwordResetMessage(user.email, user.name, link, dbService.resetMinutes));
+      await recordEvent({ type: 'auth.reset_requested', userId: user.id, req, detail: { known: true, sent } });
+    } catch (error) {
+      console.error('[AUTH RESET] Could not send the reset email:', (error as Error)?.message);
+    }
+  },
+
+  resetPassword: async (req: Request, res: Response) => {
+    const parsed = resetPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message || 'Invalid request.' } });
+      return;
+    }
+    try {
+      const userId = await dbService.consumePasswordReset(parsed.data.token, parsed.data.password);
+      if (!userId) {
+        await recordEvent({ type: 'auth.reset_failed', req });
+        res.status(400).json({ success: false, error: { code: 'RESET_LINK_INVALID', message: 'This reset link has expired or was already used. Ask for a new one.' } });
+        return;
+      }
+      const user = await dbService.findUserById(userId);
+      if (user) await dbService.clearLoginFailures(user.email);
+      await recordEvent({ type: 'auth.password_reset', userId, req });
+      res.status(200).json({ success: true, message: 'Your password has been changed. Sign in with your new password.' });
+    } catch (error) {
+      console.error('[AUTH RESET ERROR]', (error as Error)?.message);
+      res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: 'The password could not be changed. Please try again.' } });
     }
   },
 

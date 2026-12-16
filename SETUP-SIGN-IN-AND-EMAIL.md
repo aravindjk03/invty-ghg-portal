@@ -1,0 +1,75 @@
+# Sign-in with Google and Microsoft, and password-reset email
+
+The portal shows each sign-in button only when the server has the matching
+setting. The website reads the settings from the server
+(`GET /api/v1/auth/status`), so adding one never needs a website rebuild:
+change the server's environment and redeploy it.
+
+| Feature | Server setting(s) on `iinvty-backend` | Where you get it |
+|---|---|---|
+| Sign in with Google | `GOOGLE_CLIENT_ID` | Google Cloud Console (see SETUP-GOOGLE.md) |
+| Sign in with Microsoft (Teams, Outlook, Microsoft 365, personal) | `MICROSOFT_CLIENT_ID`, optional `MICROSOFT_TENANT_ID` | Microsoft Entra admin center |
+| "Forgot password?" emails | `RESEND_API_KEY`, `MAIL_FROM`, `APP_PUBLIC_URL` | resend.com |
+
+Your portal's address below is `https://iinvty-ghg-portal.onrender.com`.
+If you move it (for example to `https://app.iinvty.com`), update every
+address in this file at the provider too.
+
+## Google
+
+The server already checks that each Google token was issued to your client ID.
+Google also only lets the sign-in window open from addresses you list:
+
+1. Google Cloud Console → APIs & Services → Credentials → your OAuth 2.0 Web client.
+2. **Authorized JavaScript origins** → add `https://iinvty-ghg-portal.onrender.com`.
+3. Save. It can take a few minutes to apply.
+
+## Microsoft (Teams / Outlook / Microsoft 365)
+
+1. https://entra.microsoft.com → Applications → App registrations → **New registration**.
+   - Name: `IINVTY GHG Portal`.
+   - Supported account types: **Accounts in any organizational directory and personal Microsoft accounts**
+     (or "this organizational directory only" to allow just your company).
+   - Redirect URI: platform **Single-page application (SPA)**, address
+     `https://iinvty-ghg-portal.onrender.com/auth-redirect.html`.
+2. Copy the **Application (client) ID**. It is public, not a secret.
+3. Recommended: Token configuration → Add optional claim → ID → `xms_edov`.
+   Microsoft then marks addresses whose domain the user's organisation has
+   proven it owns, and more work accounts can sign in.
+4. Render → `iinvty-backend` → Environment → `MICROSOFT_CLIENT_ID` = that ID.
+   Optional `MICROSOFT_TENANT_ID`: `common` (default), `organizations` (work and
+   school only), `consumers` (personal only) or your tenant's ID (your company only).
+5. Save and deploy.
+
+**Why some work accounts are refused.** In a work tenant, the `email` field is
+whatever that tenant's admin typed, so anyone could create a tenant claiming
+your address. The server trusts a work account's email only when Microsoft
+marks its domain as verified (`xms_edov`), or else uses the sign-in name, whose
+domain the tenant must own. Guest accounts (`#EXT#`) are refused. Personal
+Microsoft accounts' addresses are verified by Microsoft.
+
+## Password-reset email
+
+Render's free plan blocks the usual mail ports, so email goes through Resend's
+HTTPS API.
+
+1. Create an account at https://resend.com.
+2. Domains → Add `iinvty.com` and add the DNS records it shows in Cloudflare.
+   Wait until it says Verified. Until then Resend only delivers to your own address.
+3. API Keys → create a key with **Sending access** only.
+4. Render → `iinvty-backend` → Environment:
+   - `RESEND_API_KEY` = the key (paste it only here, never in chat or Git).
+   - `MAIL_FROM` = `IINVTY <no-reply@iinvty.com>`.
+   - `APP_PUBLIC_URL` must be the portal's address (already set).
+5. Save and deploy. "Forgot password?" now asks for an email address.
+
+How it protects accounts:
+- the reply is the same whether or not the address has an account;
+- the link works once and expires in 30 minutes;
+- only a hash of the token is stored;
+- the token travels after `#`, so it never reaches server logs;
+- one email per address every two minutes, five requests per hour per connection;
+- using the link signs the account out on every device.
+
+Without a mail service the dialog tells people to ask their administrator,
+who can set a one-time password in the admin console.

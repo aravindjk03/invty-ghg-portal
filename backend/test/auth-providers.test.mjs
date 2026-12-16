@@ -1,0 +1,269 @@
+/**
+ * Password reset by email and "Sign in with Microsoft".
+ *
+ * Every server here runs on a throwaway SQLite file and reads no settings
+ * file. Microsoft tokens are signed with a key made in this test and served
+ * from a local key address, so nothing reaches Microsoft or a mail service.
+ */
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+const jwt = require('jsonwebtoken');
+const dirs = [];
+let PORT = 7100 + Math.floor(Math.random() * 300);
+
+function newDbFile() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'iinvty-auth-'));
+  dirs.push(dir);
+  return path.join(dir, 'auth.db');
+}
+
+async function startServer(env) {
+  const port = PORT++;
+  let out = '';
+  const child = spawn(process.execPath, ['dist/index.js'], {
+    env: {
+      PATH: process.env.PATH, IINVTY_NO_ENV_FILES: '1', PORT: String(port), NODE_ENV: 'development',
+      IINVTY_DB_FILE: newDbFile(), RATE_LIMIT_MAX_REQUESTS: '100000', CORS_ORIGIN: 'http://localhost:5173', ...env,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', (d) => { out += d; });
+  child.stderr.on('data', (d) => { out += d; });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  const base = `http://127.0.0.1:${port}/api`;
+  for (let i = 0; i < 150; i++) {
+    try { if ((await fetch(`${base}/health`)).ok) break; } catch { /* starting */ }
+    if (child.exitCode !== null) throw new Error(`server exited: ${out}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return {
+    base,
+    output: () => out,
+    exited,
+    stop: () => new Promise((r) => { if (child.exitCode !== null) return r(); child.once('exit', r); child.kill('SIGTERM'); }),
+  };
+}
+
+async function call(base, method, url, { token, body } = {}) {
+  const res = await fetch(`${base}/v1${url}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, body: await res.json().catch(() => null) };
+}
+
+const until = async (fn, ms = 5000) => {
+  for (let t = 0; t < ms; t += 50) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); }
+  return null;
+};
+
+after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
+
+// ── Password reset ─────────────────────────────────────────────────────────
+
+test('forgot password emails a single-use link that sets a new password and signs out everywhere', async () => {
+  const srv = await startServer({ MAIL_PROVIDER: 'console', APP_PUBLIC_URL: 'https://portal.example.com' });
+  try {
+    const status = await call(srv.base, 'GET', '/auth/status');
+    assert.equal(status.body.methods.passwordReset, true);
+
+    const email = 'reset.me@example.com';
+    const signup = await call(srv.base, 'POST', '/auth/signup', {
+      body: { email, password: 'original-password-1', name: 'Reset Me', companyName: 'Reset Co' },
+    });
+    assert.equal(signup.status, 201, JSON.stringify(signup.body));
+    const oldSession = signup.body.token;
+
+    const unknown = await call(srv.base, 'POST', '/auth/forgot-password', { body: { email: 'nobody@example.com' } });
+    const known = await call(srv.base, 'POST', '/auth/forgot-password', { body: { email } });
+    assert.equal(unknown.status, 200);
+    assert.equal(known.status, 200);
+    assert.equal(unknown.body.message, known.body.message, 'the reply must not reveal whether an account exists');
+
+    const link = await until(() => srv.output().match(/https:\/\/portal\.example\.com\/\?page=login#reset=([A-Za-z0-9_-]+)/));
+    assert.ok(link, `no reset link was sent:\n${srv.output()}`);
+    assert.ok(!srv.output().includes('to=nobody@example.com'), 'an unknown address must not get an email');
+    const token = link[1];
+
+    const weak = await call(srv.base, 'POST', '/auth/reset-password', { body: { token, password: 'short' } });
+    assert.equal(weak.status, 400);
+
+    const ok = await call(srv.base, 'POST', '/auth/reset-password', { body: { token, password: 'brand-new-password-2' } });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+
+    const again = await call(srv.base, 'POST', '/auth/reset-password', { body: { token, password: 'another-password-3' } });
+    assert.equal(again.status, 400, 'a reset link must work only once');
+
+    assert.equal((await call(srv.base, 'GET', '/auth/me', { token: oldSession })).status, 401, 'old sessions must end');
+    assert.equal((await call(srv.base, 'POST', '/auth/login', { body: { email, password: 'original-password-1' } })).status, 401);
+    assert.equal((await call(srv.base, 'POST', '/auth/login', { body: { email, password: 'brand-new-password-2' } })).status, 200);
+
+    const forged = await call(srv.base, 'POST', '/auth/reset-password', {
+      body: { token: randomBytes(32).toString('base64url'), password: 'attacker-password-9' },
+    });
+    assert.equal(forged.status, 400, 'a made-up token must be refused');
+  } finally { await srv.stop(); }
+});
+
+test('reset requests are limited per address and per connection', async () => {
+  const srv = await startServer({ MAIL_PROVIDER: 'console' });
+  try {
+    const email = 'flood@example.com';
+    await call(srv.base, 'POST', '/auth/signup', {
+      body: { email, password: 'original-password-1', name: 'Flood', companyName: 'Flood Co' },
+    });
+    for (let i = 0; i < 5; i++) {
+      assert.equal((await call(srv.base, 'POST', '/auth/forgot-password', { body: { email } })).status, 200);
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    const sent = (srv.output().match(/to=flood@example\.com/g) || []).length;
+    assert.equal(sent, 1, 'only one email per address every two minutes');
+    assert.equal((await call(srv.base, 'POST', '/auth/forgot-password', { body: { email } })).status, 429);
+  } finally { await srv.stop(); }
+});
+
+test('without a mail service, forgot password says so instead of pretending', async () => {
+  const srv = await startServer({});
+  try {
+    const status = await call(srv.base, 'GET', '/auth/status');
+    assert.equal(status.body.methods.passwordReset, false);
+    const res = await call(srv.base, 'POST', '/auth/forgot-password', { body: { email: 'a@example.com' } });
+    assert.equal(res.status, 503);
+  } finally { await srv.stop(); }
+});
+
+test('production refuses to print reset links to the log', async () => {
+  const srv = spawn(process.execPath, ['dist/index.js'], {
+    env: {
+      PATH: process.env.PATH, IINVTY_NO_ENV_FILES: '1', PORT: String(PORT++), NODE_ENV: 'production',
+      IINVTY_DB_FILE: newDbFile(), JWT_SECRET: randomBytes(32).toString('base64url'),
+      API_SECRET_KEY: randomBytes(32).toString('base64url'), MAIL_PROVIDER: 'console',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  srv.stdout.on('data', (d) => { out += d; });
+  srv.stderr.on('data', (d) => { out += d; });
+  const code = await new Promise((resolve) => {
+    const t = setTimeout(() => { srv.kill('SIGTERM'); resolve('still running'); }, 15000);
+    srv.once('exit', (c) => { clearTimeout(t); resolve(c); });
+  });
+  assert.equal(code, 1, out);
+  assert.match(out, /MAIL_PROVIDER=console/);
+});
+
+// ── Sign in with Microsoft ─────────────────────────────────────────────────
+
+const CLIENT_ID = '11111111-2222-3333-4444-555555555555';
+const CONSUMER = '9188040d-6c67-4c5b-b112-36a304b66dad';
+const WORK = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+const KID = 'test-key-1';
+const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const other = generateKeyPairSync('rsa', { modulusLength: 2048 });
+
+const jwksServer = createServer((_req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: KID, use: 'sig', alg: 'RS256' }] }));
+});
+await new Promise((r) => jwksServer.listen(0, '127.0.0.1', r));
+after(() => jwksServer.close());
+const JWKS_URL = `http://127.0.0.1:${jwksServer.address().port}/keys`;
+
+function msToken(claims = {}, { key = privateKey, kid = KID } = {}) {
+  const tid = claims.tid ?? CONSUMER;
+  return jwt.sign({
+    aud: CLIENT_ID, iss: `https://login.microsoftonline.com/${tid}/v2.0`, tid,
+    name: 'Test Person', email: 'person@outlook.com', ...claims,
+  }, key, { algorithm: 'RS256', keyid: kid, expiresIn: '10m' });
+}
+
+test('Microsoft sign-in accepts only genuine tokens issued for this app', async () => {
+  const srv = await startServer({ MICROSOFT_CLIENT_ID: CLIENT_ID, MICROSOFT_JWKS_URL: JWKS_URL });
+  try {
+    const status = await call(srv.base, 'GET', '/auth/status');
+    assert.equal(status.body.methods.microsoft, true);
+    assert.equal(status.body.providers.microsoftClientId, CLIENT_ID);
+
+    const ok = await call(srv.base, 'POST', '/auth/microsoft', { body: { idToken: msToken() } });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(ok.body.user.email, 'person@outlook.com');
+    assert.equal(ok.body.user.authProvider, 'microsoft');
+    assert.equal((await call(srv.base, 'GET', '/auth/me', { token: ok.body.token })).status, 200);
+
+    const wrongApp = await call(srv.base, 'POST', '/auth/microsoft', { body: { idToken: msToken({ aud: 'someone-elses-app' }) } });
+    assert.equal(wrongApp.status, 401, 'a token for another app must be refused');
+
+    const forged = await call(srv.base, 'POST', '/auth/microsoft', { body: { idToken: msToken({}, { key: other.privateKey }) } });
+    assert.equal(forged.status, 401, 'a token not signed by Microsoft must be refused');
+
+    const unknownKey = await call(srv.base, 'POST', '/auth/microsoft', { body: { idToken: msToken({}, { kid: 'nope' }) } });
+    assert.equal(unknownKey.status, 401);
+
+    const wrongIssuer = await call(srv.base, 'POST', '/auth/microsoft', {
+      body: { idToken: msToken({ iss: `https://login.microsoftonline.com/${WORK}/v2.0` }) },
+    });
+    assert.equal(wrongIssuer.status, 401, 'the issuer must match the tenant');
+
+    const expired = jwt.sign({ aud: CLIENT_ID, iss: `https://login.microsoftonline.com/${CONSUMER}/v2.0`, tid: CONSUMER,
+      email: 'person@outlook.com', exp: Math.floor(Date.now() / 1000) - 3600 }, privateKey, { algorithm: 'RS256', keyid: KID });
+    assert.equal((await call(srv.base, 'POST', '/auth/microsoft', { body: { idToken: expired } })).status, 401);
+
+    const none = await call(srv.base, 'POST', '/auth/microsoft', {
+      body: { idToken: jwt.sign({ aud: CLIENT_ID, tid: CONSUMER, email: 'x@outlook.com' }, '', { algorithm: 'none' }) },
+    });
+    assert.ok(none.status === 401 || none.status === 400, 'an unsigned token must be refused');
+  } finally { await srv.stop(); }
+});
+
+test('a work tenant cannot claim an email address it does not own', async () => {
+  const srv = await startServer({ MICROSOFT_CLIENT_ID: CLIENT_ID, MICROSOFT_JWKS_URL: JWKS_URL });
+  try {
+    // A victim with a password account.
+    await call(srv.base, 'POST', '/auth/signup', {
+      body: { email: 'ceo@victim.com', password: 'victim-password-1', name: 'Victim', companyName: 'Victim Co' },
+    });
+    // An attacker's own tenant sets the user's email to the victim's address.
+    const takeover = await call(srv.base, 'POST', '/auth/microsoft', {
+      body: { idToken: msToken({ tid: WORK, email: 'ceo@victim.com', preferred_username: 'mallory#EXT#@evil.onmicrosoft.com' }) },
+    });
+    assert.equal(takeover.status, 403, JSON.stringify(takeover.body));
+
+    // With Microsoft's verified-domain flag the address is trusted.
+    const verified = await call(srv.base, 'POST', '/auth/microsoft', {
+      body: { idToken: msToken({ tid: WORK, email: 'analyst@contoso.com', xms_edov: true }) },
+    });
+    assert.equal(verified.status, 200, JSON.stringify(verified.body));
+    assert.equal(verified.body.user.email, 'analyst@contoso.com');
+
+    // Otherwise the tenant's own sign-in name is used.
+    const upn = await call(srv.base, 'POST', '/auth/microsoft', {
+      body: { idToken: msToken({ tid: WORK, email: undefined, preferred_username: 'Lead@Contoso.com' }) },
+    });
+    assert.equal(upn.status, 200, JSON.stringify(upn.body));
+    assert.equal(upn.body.user.email, 'lead@contoso.com');
+  } finally { await srv.stop(); }
+});
+
+test('Microsoft sign-in can be limited to work accounts, and is off without a client id', async () => {
+  const work = await startServer({ MICROSOFT_CLIENT_ID: CLIENT_ID, MICROSOFT_JWKS_URL: JWKS_URL, MICROSOFT_TENANT_ID: 'organizations' });
+  try {
+    const personal = await call(work.base, 'POST', '/auth/microsoft', { body: { idToken: msToken() } });
+    assert.equal(personal.status, 403);
+  } finally { await work.stop(); }
+
+  const off = await startServer({});
+  try {
+    assert.equal((await call(off.base, 'GET', '/auth/status')).body.methods.microsoft, false);
+    assert.equal((await call(off.base, 'POST', '/auth/microsoft', { body: { idToken: msToken() } })).status, 404);
+  } finally { await off.stop(); }
+});

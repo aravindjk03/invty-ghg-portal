@@ -117,3 +117,20 @@ export const redeemRateLimiter = rateLimit({
     },
   },
 });
+
+/**
+ * Reset-link requests. Counted whether or not they succeed (every request
+ * answers 200, so the sign-in limiter, which skips successes, would never
+ * fire). Each address also gets at most one email per two minutes.
+ */
+export const resetRequestLimiter = rateLimit({
+  handler: recordedRefusal('reset'),
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: { code: 'TOO_MANY_ATTEMPTS', message: 'Too many reset requests. Please wait an hour and try again.' },
+  },
+});

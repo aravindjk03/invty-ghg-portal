@@ -496,12 +496,26 @@ class DatabaseService {
     avatarUrl?: string;
     companyName?: string;
   }): Promise<SafeUser> {
+    return this.findOrCreateProviderUser('google', 'usr-g-', data);
+  }
+
+  /** Find or create a user from a verified Microsoft (Entra ID) sign-in. */
+  public async findOrCreateMicrosoftUser(data: { email: string; name: string; companyName?: string }): Promise<SafeUser> {
+    return this.findOrCreateProviderUser('microsoft', 'usr-m-', data);
+  }
+
+  private async findOrCreateProviderUser(provider: 'google' | 'microsoft', idPrefix: string, data: {
+    email: string;
+    name: string;
+    avatarUrl?: string;
+    companyName?: string;
+  }): Promise<SafeUser> {
     const cleanEmail = data.email.toLowerCase().trim();
     let user = await this.findUserByEmail(cleanEmail);
 
     if (!user) {
       const { hash, salt } = this.hashPassword(crypto.randomBytes(16).toString('hex'));
-      const userId = `usr-g-${crypto.randomBytes(6).toString('hex')}`;
+      const userId = `${idPrefix}${crypto.randomBytes(6).toString('hex')}`;
 
       user = {
         id: userId,
@@ -513,7 +527,7 @@ class DatabaseService {
         company_name: data.companyName?.trim() || `${cleanEmail.split('@')[1]?.split('.')[0]?.toUpperCase() || 'IINVTY'} Enterprise`,
         role: 'ESG_ANALYST',
         avatar_url: data.avatarUrl || null,
-        auth_provider: 'google',
+        auth_provider: provider,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
@@ -679,6 +693,57 @@ class DatabaseService {
     // A password is usually changed because the old one may be known. Any
     // session opened with it must not outlive it.
     await this.db.run('DELETE FROM sessions WHERE user_id = ? AND token != ?', userId, keepToken);
+  }
+
+  // ── Password reset by email ─────────────────────────────────────────────
+  private static readonly RESET_MINUTES = 30;
+
+  public get resetMinutes(): number {
+    return DatabaseService.RESET_MINUTES;
+  }
+
+  /**
+   * A new single-use reset token for this account. Any earlier unused link
+   * stops working. Returns null when one was issued under two minutes ago, so
+   * the form cannot be used to flood someone's inbox.
+   */
+  public async createPasswordReset(userId: string): Promise<string | null> {
+    const recent = await this.db.get<{ created_at: string }>(
+      'SELECT created_at FROM password_resets WHERE user_id = ? ORDER BY created_at DESC LIMIT 1', userId);
+    if (recent && Date.now() - new Date(recent.created_at).getTime() < 2 * 60_000) return null;
+    await this.db.run('DELETE FROM password_resets WHERE user_id = ?', userId);
+    const token = crypto.randomBytes(32).toString('base64url');
+    const now = new Date();
+    const expires = new Date(now.getTime() + DatabaseService.RESET_MINUTES * 60_000);
+    await this.db.run('INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
+      DatabaseService.hashToken(token), userId, now.toISOString(), expires.toISOString());
+    return token;
+  }
+
+  /**
+   * Uses a reset token: sets the new password, marks the token used, and
+   * signs the account out everywhere. Returns the user id, or null when the
+   * token is unknown, used or expired.
+   */
+  public async consumePasswordReset(token: string, newPassword: string): Promise<string | null> {
+    const tokenHash = DatabaseService.hashToken(token);
+    const row = await this.db.get<{ user_id: string; expires_at: string; used_at: string | null }>(
+      'SELECT user_id, expires_at, used_at FROM password_resets WHERE token_hash = ?', tokenHash);
+    if (!row || row.used_at || new Date(row.expires_at).getTime() < Date.now()) return null;
+    // Claim the token first, so two simultaneous requests cannot both use it.
+    const claimed = await this.db.run('UPDATE password_resets SET used_at = ? WHERE token_hash = ? AND used_at IS NULL',
+      new Date().toISOString(), tokenHash);
+    if (Number(claimed.changes ?? 0) !== 1) return null;
+    const { hash, salt } = this.hashPassword(newPassword);
+    await this.db.run('UPDATE users SET password_hash = ?, salt = ?, must_change_password = 0, updated_at = ? WHERE id = ?',
+      hash, salt, new Date().toISOString(), row.user_id);
+    await this.db.run('DELETE FROM sessions WHERE user_id = ?', row.user_id);
+    await this.db.run('DELETE FROM password_resets WHERE user_id = ?', row.user_id);
+    return row.user_id;
+  }
+
+  private static hashToken(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex');
   }
 
   public async deleteOtherSessions(userId: string, keepToken: string): Promise<number> {

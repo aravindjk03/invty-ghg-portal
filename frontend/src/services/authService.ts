@@ -25,6 +25,18 @@ export interface AuthResponse {
 export interface ServerStatus {
   reachable: boolean;
   methods: { email: boolean; google: boolean; mobile: boolean };
+  /**
+   * Sign-in settings the server publishes, so the website needs no rebuild
+   * to show a button. Client ids are public by design. Absent from older servers.
+   */
+  providers?: {
+    googleClientId: string | null;
+    /** Set only when the server offers Microsoft sign-in. */
+    microsoftClientId: string | null;
+    microsoftTenant: string;
+    /** The server can email password-reset links. */
+    passwordReset: boolean;
+  };
 }
 
 const TOKEN_KEY = 'invty_auth_token';
@@ -160,9 +172,17 @@ export const authService = {
       if (!res.ok) return none;
       const data = await res.json();
       if (!data?.success || !data.methods) return none;
+      const p = data.providers ?? {};
+      const id = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
       return {
         reachable: true,
         methods: { email: !!data.methods.email, google: !!data.methods.google, mobile: !!data.methods.mobile },
+        providers: {
+          googleClientId: id(p.googleClientId),
+          microsoftClientId: data.methods.microsoft ? id(p.microsoftClientId) : null,
+          microsoftTenant: id(p.microsoftTenant) ?? 'common',
+          passwordReset: !!data.methods.passwordReset,
+        },
       };
     } catch {
       return none;
@@ -264,6 +284,28 @@ export const authService = {
     if (!res.ok || !data.success) throw failed(data, 'Google sign-in failed.');
     this.setSession(data.user, data.token);
     return data;
+  },
+
+  /** Microsoft sign-in. The server checks the ID token's signature with Microsoft's keys. */
+  async microsoftAuth(payload: { idToken: string; companyName?: string }): Promise<AuthResponse> {
+    const { res, data } = await postJson('/auth/microsoft', payload);
+    if (!res.ok || !data.success) throw failed(data, 'Microsoft sign-in failed.');
+    this.setSession(data.user, data.token);
+    return data;
+  },
+
+  /** Asks for a reset link. The reply is the same whether or not the address has an account. */
+  async requestPasswordReset(email: string): Promise<string> {
+    const { res, data } = await postJson('/auth/forgot-password', { email: email.trim() });
+    if (!res.ok || !data.success) throw failed(data, 'The reset link could not be requested. Please try again.');
+    return data.message as string;
+  },
+
+  /** Sets a new password with the token from a reset email. Signs nobody in. */
+  async resetPassword(token: string, password: string): Promise<string> {
+    const { res, data } = await postJson('/auth/reset-password', { token, password });
+    if (!res.ok || !data.success) throw failed(data, 'The password could not be changed.');
+    return data.message as string;
   },
 
   /** Phone sign-in: server only, and only where the server reports an SMS service. */
