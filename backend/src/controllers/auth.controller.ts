@@ -59,7 +59,7 @@ const profileSchema = z.object({
 });
 
 const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1).max(200),
+  currentPassword: z.string().min(1, 'Enter your current password.').max(200),
   newPassword: z.string().min(12, 'Password must be at least 12 characters')
     .max(200, 'Password must be at most 200 characters'),
 });
