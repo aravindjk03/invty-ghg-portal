@@ -108,6 +108,7 @@ class Settings:
     rate_limit_per_hour: int      # 0 = unlimited
     assistant_name: str           # the only AI name the public ever sees
     admin_token: str              # guards /admin/status; empty disables it
+    ai_timeout_seconds: int = 45  # per model, before the next one is tried
 
     @property
     def profile(self) -> ModelProfile:
@@ -182,4 +183,5 @@ class Settings:
             assistant_name=os.environ.get("PCF_ASSISTANT_NAME", "INSITY EDGE AI").strip()
             or "INSITY EDGE AI",
             admin_token=os.environ.get("PCF_ADMIN_TOKEN", "").strip(),
+            ai_timeout_seconds=max(_int("PCF_AI_TIMEOUT_SECONDS", 45), 5),
         )

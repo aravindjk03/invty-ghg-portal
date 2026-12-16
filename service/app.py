@@ -110,7 +110,8 @@ def _configured(profile: ModelProfile) -> bool:
 
 def _build(profile: ModelProfile) -> AIEstimator:
     if profile.provider == "gemini":
-        return GeminiEstimator(profile, api_key=gemini_api_key(), max_tokens=settings.max_tokens)
+        return GeminiEstimator(profile, api_key=gemini_api_key(), max_tokens=settings.max_tokens,
+                               timeout=float(settings.ai_timeout_seconds))
     return ClaudeEstimator(profile, effort=settings.effort,
                            thinking_budget=settings.thinking_budget,
                            max_tokens=settings.max_tokens)
