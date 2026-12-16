@@ -351,3 +351,46 @@ test('without email verification, sign-up still signs in at once', async () => {
     assert.ok(res.body.token);
   } finally { await srv.stop(); }
 });
+
+test('email can go through Brevo: the sign-up code arrives in a Brevo API request', async () => {
+  const received = [];
+  const fake = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => {
+      received.push({ path: req.url, key: req.headers['api-key'], body: JSON.parse(body) });
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end('{"messageId":"<test@brevo>"}');
+    });
+  });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  const srv = await startServer({
+    BREVO_API_KEY: 'test-brevo-key', BREVO_API_URL: `http://127.0.0.1:${fake.address().port}/v3/smtp/email`,
+    MAIL_FROM: 'IINVTY <sender@example.com>', EMAIL_VERIFICATION: 'required',
+  });
+  try {
+    const status = await call(srv.base, 'GET', '/auth/status');
+    assert.equal(status.body.methods.emailVerification, true);
+    assert.equal(status.body.methods.passwordReset, true);
+
+    const email = 'brevo.user@example.com';
+    const start = await call(srv.base, 'POST', '/auth/signup', {
+      body: { email, password: 'brevo-password-12', name: 'Brevo User', companyName: 'Brevo Co' },
+    });
+    assert.equal(start.status, 202, JSON.stringify(start.body));
+    assert.equal(received.length, 1);
+    const sent = received[0];
+    assert.equal(sent.path, '/v3/smtp/email');
+    assert.equal(sent.key, 'test-brevo-key');
+    assert.deepEqual(sent.body.sender, { name: 'IINVTY', email: 'sender@example.com' });
+    assert.deepEqual(sent.body.to, [{ email }]);
+    const code = sent.body.textContent.match(/\n\s+(\d{6})\n/)[1];
+    assert.match(sent.body.htmlContent, new RegExp(code));
+
+    const ok = await call(srv.base, 'POST', '/auth/signup/verify', { body: { email, code } });
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  } finally {
+    await srv.stop();
+    await new Promise((r) => fake.close(r));
+  }
+});

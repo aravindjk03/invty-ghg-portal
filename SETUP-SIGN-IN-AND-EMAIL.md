@@ -50,8 +50,27 @@ Microsoft accounts' addresses are verified by Microsoft.
 
 ## Email: sign-up codes and password reset
 
-Render's free plan blocks the usual mail ports, so email goes through Resend's
-HTTPS API.
+Render's free plan blocks the usual mail ports, so email goes through an
+HTTPS email service. Use **Brevo** (option A) or **Resend** (option B); set
+only one key. If both are set, Brevo is used (or set `MAIL_PROVIDER`).
+
+### Option A: Brevo (free, 300 emails a day, no DNS needed to start)
+
+1. Create an account at https://www.brevo.com (free plan).
+2. Senders, Domains & Dedicated IPs → Senders → Add a sender. Use an address
+   you can open (for example info@iinvty.com or your Gmail) and click the link
+   Brevo emails you.
+3. SMTP & API → API Keys → Generate a new API key.
+4. Render → `iinvty-backend` → Environment:
+   - `BREVO_API_KEY` = the key (paste it only here, never in chat or Git).
+   - `MAIL_FROM` = `IINVTY <the address you confirmed in step 2>`.
+   - `APP_PUBLIC_URL` must be the portal's address (already set).
+5. Optional, fewer emails in spam: Senders, Domains → Domains → add
+   `iinvty.com`, add its DNS records in Cloudflare (DNS only), then use
+   `IINVTY <no-reply@iinvty.com>` as `MAIL_FROM`. A Gmail sender works but is
+   more likely to land in spam.
+
+### Option B: Resend (free, 100 emails a day, needs your domain)
 
 1. Create an account at https://resend.com.
 2. Domains → Add `iinvty.com` and add the DNS records it shows in Cloudflare.
@@ -61,11 +80,14 @@ HTTPS API.
    - `RESEND_API_KEY` = the key (paste it only here, never in chat or Git).
    - `MAIL_FROM` = `IINVTY <no-reply@iinvty.com>`.
    - `APP_PUBLIC_URL` must be the portal's address (already set).
-5. Save and deploy. Two things switch on by themselves:
-   - **Create account** emails a 6-digit code to the address typed in. The
-     account is created only when that code is entered, so nobody can register
-     with an address they do not own.
-   - **Forgot password?** asks for an email address and sends a reset link.
+
+### What switches on
+
+Save and deploy. Two things switch on by themselves:
+- **Create account** emails a 6-digit code to the address typed in. The
+  account is created only when that code is entered, so nobody can register
+  with an address they do not own.
+- **Forgot password?** asks for an email address and sends a reset link.
 
 Sign-up codes:
 - expire in 15 minutes and work once; only a hash is stored;
