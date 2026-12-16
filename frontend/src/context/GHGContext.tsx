@@ -1028,6 +1028,11 @@ function reconcileUnits(entries: ActivityEntry[]): ActivityEntry[] {
           emissionFactor: factor,
           calculatedTco2e: 0,
           warning: 'Choose a published factor for this row so it can be calculated.',
+          // Kept from a spreadsheet import: the month the reading belongs to
+          // and where in the file it came from.
+          ...(e.periodMonth ? { periodMonth: e.periodMonth } : {}),
+          ...(e.notes ? { notes: e.notes } : {}),
+          dataOwner: e.dataOwner ?? currentUser?.name ?? undefined,
           updatedAt: new Date().toISOString(),
         } as ActivityEntry;
       });
@@ -1038,7 +1043,7 @@ function reconcileUnits(entries: ActivityEntry[]): ActivityEntry[] {
 
       addToast('success', `Imported ${mapped.length} rows successfully`);
     },
-    [addToast]
+    [addToast, currentUser]
   );
 
   const updateScenario = useCallback((updates: Partial<WhatIfScenario>) => {

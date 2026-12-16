@@ -1,3 +1,4 @@
+import { SpreadsheetImport } from '../components/import/SpreadsheetImport';
 import React, { useState } from 'react';
 import { useGHG } from '../context/GHGContext';
 import { unitChoiceFor } from '../services/catalogueMap';
@@ -186,6 +187,27 @@ export const Scope3Page: React.FC<Scope3PageProps> = ({ onNavigate }) => {
           })}
         </div>
       </Card>
+
+      {/* SPREADSHEET IMPORT: into the selected category, or each line to the category its source belongs to */}
+      {selectedCategoryFilter !== 'cat3_fuel_energy' && (
+        <details className="mb-6 group">
+          <summary className="cursor-pointer text-sm font-semibold text-brand-primary hover:text-brand-heading select-none">
+            Import from Excel or CSV
+            {selectedCategoryFilter
+              ? ` into Category ${ALL_15_CATEGORIES.find((cat) => cat.id === selectedCategoryFilter)?.num ?? ''}`
+              : ' (travel, purchases, freight, waste…)'}
+          </summary>
+          <SpreadsheetImport
+            key={selectedCategoryFilter ?? 'all'}
+            scope="scope-3"
+            category={selectedCategoryFilter ?? undefined}
+            what={selectedCategoryFilter
+              ? `${(ALL_15_CATEGORIES.find((cat) => cat.id === selectedCategoryFilter)?.name ?? 'category').toLowerCase()} data`
+              : 'Scope 3 data'}
+            className="mt-3"
+          />
+        </details>
+      )}
 
       {/* CATEGORY 3 AUTO-DERIVATION CALLOUT */}
       {(!selectedCategoryFilter || selectedCategoryFilter === 'cat3_fuel_energy') && (
