@@ -1,3 +1,4 @@
+import { QuickUpload } from '../components/import/QuickUpload';
 import { SpreadsheetImport } from '../components/import/SpreadsheetImport';
 import React, { useState } from 'react';
 import { useGHG } from '../context/GHGContext';
@@ -123,6 +124,8 @@ export const Scope3Page: React.FC<Scope3PageProps> = ({ onNavigate }) => {
           Account for all indirect upstream and downstream supply-chain emissions across all 15 GHG Protocol categories. Click any category box in the matrix to filter view, review category scope boundaries, and log verified activity entries.
         </p>
       </div>
+
+      <QuickUpload className="mb-6" />
 
       {/* 15 CATEGORY RELEVANCE MATRIX STRIP */}
       <Card className="p-5 mb-8 bg-surface-raised border border-border shadow-nm-raised">

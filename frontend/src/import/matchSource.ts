@@ -40,14 +40,32 @@ const STOP = new Set([
   'ltr', 'ltrs', 'kg', 'kgs', 'units', 'unit', 'bill', 'log', 'logs', 'data', 'sheet', 'month',
   'monthly', 'fy', 'cy', 'report', 'register', 'details', 'xlsx', 'xls', 'csv', 'issued', 'filled',
   'purchase', 'purchased', 'reading', 'readings', 'no', 'owned', 'leased', 'based', 'location',
+  // Words that name a place or a file, not a fuel: "Plant data FY26.xlsx" says nothing about what was burnt.
+  'plant', 'site', 'factory', 'office', 'branch', 'main', 'pvt', 'ltd', 'limited', 'company', 'co',
+  'dept', 'department', 'book', 'workbook', 'file', 'export', 'final', 'draft', 'copy', 'new', 'old',
+  'pack', 'summary', 'annual', 'year', 'yearly', 'quarter', 'quarterly', 'unit2', 'unit1',
 ]);
+
+/**
+ * Words too general to identify a source on their own. "Mystery gas X" shares
+ * "gas" with the welding CO2 line, which says nothing about what it is. A
+ * match needs at least one word outside this list.
+ */
+const GENERIC = new Set([
+  'gas', 'gases', 'oil', 'fuel', 'fuels', 'other', 'misc', 'miscellaneous', 'general', 'type',
+  'water', 'material', 'materials', 'service', 'services', 'equipment', 'system', 'process',
+  'top', 'up', 'leak', 'leakage', 'refill', 'charge', 'kg', 'cost', 'expense', 'expenses', 'x',
+]);
+
+/** Year and period labels: FY26, FY2025, Q1, H2, 2025-26. */
+const PERIOD_WORD = /^(fy|cy|q|h)\d+$|^\d+$/;
 
 /** Lowercase words, with "R-134a" kept as "r134a" and digits split from letters elsewhere. */
 export function words(text: string): string[] {
   const lowered = text.toLowerCase()
     .replace(/\b(r|hfc|hcfc)[\s-]+(\d)/g, '$1$2')     // R-134a → r134a, HFC-134a → hfc134a
     .replace(/[^a-z0-9]+/g, ' ');
-  return lowered.split(' ').filter((word) => word && !STOP.has(word) && !/^\d+$/.test(word));
+  return lowered.split(' ').filter((word) => word && !STOP.has(word) && !PERIOD_WORD.test(word));
 }
 
 const expand = (list: string[]): string[] =>
@@ -93,12 +111,20 @@ export function matchSource(
 
     const scored = pool.map((source) => {
       const own = wordsOfSource(source);
-      const hits = said.filter((word) => own.has(word)).length;
+      const matched = said.filter((word) => own.has(word));
+      const hits = matched.some((word) => !GENERIC.has(word)) ? matched.length : 0;
       // Most of what was said is in the name, and little of the name is extra.
       const score = hits === 0 ? 0 : hits + hits / said.length - (own.size - hits) * 0.05;
       return { source, score, hits };
     }).filter((item) => item.hits > 0);
-    if (scored.length === 0) continue;
+    if (scored.length === 0) {
+      // The line names a material we do not know ("Mystery gas X"): the sheet
+      // or file name must not place it on a guess. It waits for the person.
+      const namesUnknownMaterial = hint === hints[0]
+        && said.some((word) => GENERIC.has(word) && pool.some((source) => wordsOfSource(source).has(word)));
+      if (namesUnknownMaterial) return { confidence: 'none' };
+      continue;
+    }
 
     scored.sort((a, b) => b.score - a.score);
     const [best, second] = scored;

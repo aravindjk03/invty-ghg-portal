@@ -1,3 +1,4 @@
+import { QuickUpload } from '../components/import/QuickUpload';
 import React from 'react';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -47,6 +48,8 @@ export const ScopeHubPage: React.FC<ScopeHubPageProps> = ({ onNavigate }) => {
           <span>{reportingPeriod}</span>
         </div>
       </div>
+
+      <QuickUpload className="mb-6" />
 
       {/* 12-Column Corporate Grid Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
