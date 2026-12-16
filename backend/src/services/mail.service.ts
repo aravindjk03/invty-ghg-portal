@@ -1,7 +1,7 @@
 import { env } from '../config/env';
 
 /**
- * Outgoing email. Only password-reset links are sent today.
+ * Outgoing email: password-reset links and sign-up verification codes.
  *
  * Resend is reached over HTTPS rather than SMTP because Render's free plan
  * (and many other hosts) block outgoing mail ports. 'console' prints the
@@ -59,4 +59,19 @@ export function passwordResetMessage(to: string, name: string, link: string, min
     + `<p>This link works once and expires in ${minutes} minutes.</p>`
     + '<p>If you did not ask for this, ignore this email: your password stays the same.</p>';
   return { to, subject: 'Reset your IINVTY GHG Portal password', text, html };
+}
+
+export function signupCodeMessage(to: string, name: string, code: string, minutes: number): MailMessage {
+  const greeting = name ? `Hello ${name},` : 'Hello,';
+  const text = `${greeting}\n\n`
+    + 'Your code to finish creating your IINVTY GHG Portal account is:\n\n'
+    + `    ${code}\n\n`
+    + `Enter it on the sign-up page. It expires in ${minutes} minutes.\n\n`
+    + 'If you did not try to create an account, ignore this email: no account is made without the code.\n';
+  const html = `<p>${escapeHtml(greeting)}</p>`
+    + '<p>Your code to finish creating your IINVTY GHG Portal account is:</p>'
+    + `<p style="font-size:28px;font-weight:700;letter-spacing:6px;font-family:monospace">${escapeHtml(code)}</p>`
+    + `<p>Enter it on the sign-up page. It expires in ${minutes} minutes.</p>`
+    + '<p>If you did not try to create an account, ignore this email: no account is made without the code.</p>';
+  return { to, subject: `${code} is your IINVTY GHG Portal code`, text, html };
 }

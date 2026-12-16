@@ -184,6 +184,15 @@ export const SQLITE_SCHEMA = `
 
       CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id);
 
+      CREATE TABLE IF NOT EXISTS signup_verifications (
+        email TEXT PRIMARY KEY,
+        code_hash TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0
+      );
+
       CREATE TABLE IF NOT EXISTS audit_blocks (
         owner_id TEXT NOT NULL,
         block_index INTEGER NOT NULL,
@@ -387,6 +396,15 @@ export const POSTGRES_SCHEMA = `
       );
 
       CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id);
+
+      CREATE TABLE IF NOT EXISTS signup_verifications (
+        email TEXT PRIMARY KEY,
+        code_hash TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0
+      );
 
       CREATE TABLE IF NOT EXISTS audit_blocks (
         owner_id TEXT NOT NULL,

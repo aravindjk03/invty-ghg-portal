@@ -267,3 +267,87 @@ test('Microsoft sign-in can be limited to work accounts, and is off without a cl
     assert.equal((await call(off.base, 'POST', '/auth/microsoft', { body: { idToken: msToken() } })).status, 404);
   } finally { await off.stop(); }
 });
+
+// ── Email verification at sign-up ──────────────────────────────────────────
+
+test('sign-up emails a 6-digit code and creates the account only when the code comes back', async () => {
+  const srv = await startServer({ MAIL_PROVIDER: 'console', EMAIL_VERIFICATION: 'required' });
+  try {
+    assert.equal((await call(srv.base, 'GET', '/auth/status')).body.methods.emailVerification, true);
+
+    const email = 'new.person@example.com';
+    const password = 'verified-password-1';
+    const start = await call(srv.base, 'POST', '/auth/signup', {
+      body: { email, password, name: 'New Person', companyName: 'New Co' },
+    });
+    assert.equal(start.status, 202, JSON.stringify(start.body));
+    assert.equal(start.body.verificationRequired, true);
+    assert.equal(start.body.token, undefined, 'no session before the address is proven');
+
+    // Not an account yet: signing in fails.
+    assert.equal((await call(srv.base, 'POST', '/auth/login', { body: { email, password } })).status, 401);
+
+    const mail = await until(() => srv.output().match(/to=new\.person@example\.com[\s\S]*?\n\s+(\d{6})\n/));
+    assert.ok(mail, `no code was sent:\n${srv.output()}`);
+    const code = mail[1];
+    const wrongCode = code === '000000' ? '111111' : '000000';
+
+    const wrong = await call(srv.base, 'POST', '/auth/signup/verify', { body: { email, code: wrongCode } });
+    assert.equal(wrong.status, 400);
+    assert.equal(wrong.body.error.code, 'CODE_WRONG');
+
+    const ok = await call(srv.base, 'POST', '/auth/signup/verify', { body: { email, code } });
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    assert.ok(ok.body.token);
+    assert.equal(ok.body.user.email, email);
+    assert.equal(ok.body.user.role, 'ESG_ANALYST');
+
+    const reuse = await call(srv.base, 'POST', '/auth/signup/verify', { body: { email, code } });
+    assert.equal(reuse.status, 410, 'a code works once');
+
+    assert.equal((await call(srv.base, 'POST', '/auth/login', { body: { email, password } })).status, 200);
+    const dup = await call(srv.base, 'POST', '/auth/signup', { body: { email, password, name: 'Again', companyName: 'Again Co' } });
+    assert.equal(dup.status, 409);
+  } finally { await srv.stop(); }
+});
+
+test('sign-up codes stop working after five wrong tries, and resend is limited', async () => {
+  const srv = await startServer({ MAIL_PROVIDER: 'console', EMAIL_VERIFICATION: 'required' });
+  try {
+    const email = 'guess.me@example.com';
+    const start = await call(srv.base, 'POST', '/auth/signup', {
+      body: { email, password: 'guessing-password-1', name: 'Guess Me', companyName: 'Guess Co' },
+    });
+    assert.equal(start.status, 202);
+    const mail = await until(() => srv.output().match(/to=guess\.me@example\.com[\s\S]*?\n\s+(\d{6})\n/));
+    const code = mail[1];
+    const wrongCode = code === '000000' ? '111111' : '000000';
+    const codes = [];
+    for (let i = 0; i < 5; i++) codes.push((await call(srv.base, 'POST', '/auth/signup/verify', { body: { email, code: wrongCode } })).status);
+    assert.deepEqual(codes, [400, 400, 400, 400, 410]);
+    const late = await call(srv.base, 'POST', '/auth/signup/verify', { body: { email, code } });
+    assert.equal(late.status, 410, 'the right code is refused after too many wrong ones');
+
+    // Resend right away is accepted but sends nothing new (one code a minute).
+    const before = (srv.output().match(/to=guess\.me@example\.com/g) || []).length;
+    const resend = await call(srv.base, 'POST', '/auth/signup/resend', { body: { email } });
+    assert.equal(resend.status, 200);
+    const unknown = await call(srv.base, 'POST', '/auth/signup/resend', { body: { email: 'nobody@example.com' } });
+    assert.equal(unknown.body.message, resend.body.message, 'the reply must not reveal pending sign-ups');
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal((srv.output().match(/to=guess\.me@example\.com/g) || []).length, before);
+    assert.ok(!srv.output().includes('to=nobody@example.com'));
+  } finally { await srv.stop(); }
+});
+
+test('without email verification, sign-up still signs in at once', async () => {
+  const srv = await startServer({ MAIL_PROVIDER: 'console', EMAIL_VERIFICATION: 'off' });
+  try {
+    assert.equal((await call(srv.base, 'GET', '/auth/status')).body.methods.emailVerification, false);
+    const res = await call(srv.base, 'POST', '/auth/signup', {
+      body: { email: 'instant@example.com', password: 'instant-password-1', name: 'Instant', companyName: 'Instant Co' },
+    });
+    assert.equal(res.status, 201);
+    assert.ok(res.body.token);
+  } finally { await srv.stop(); }
+});

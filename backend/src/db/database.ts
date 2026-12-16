@@ -742,6 +742,69 @@ class DatabaseService {
     return row.user_id;
   }
 
+  // ── Email verification at sign-up ───────────────────────────────────────
+  // Nothing is written to `users` until the code is confirmed, so an address
+  // that was never verified never holds an account.
+  private static readonly SIGNUP_CODE_MINUTES = 15;
+  private static readonly SIGNUP_CODE_ATTEMPTS = 5;
+
+  public get signupCodeMinutes(): number {
+    return DatabaseService.SIGNUP_CODE_MINUTES;
+  }
+
+  private static signupCodeHash(email: string, code: string): string {
+    return crypto.createHash('sha256').update(`${email}:${code}`).digest('hex');
+  }
+
+  /**
+   * Stores a pending sign-up and returns a fresh 6-digit code. `payload` is
+   * kept as given (the password is already hashed). Returns null when a code
+   * was sent to this address under a minute ago.
+   */
+  public async createSignupCode(email: string, payload?: Record<string, unknown>): Promise<string | null> {
+    const key = email.toLowerCase().trim();
+    const existing = await this.db.get<{ created_at: string; payload: string }>(
+      'SELECT created_at, payload FROM signup_verifications WHERE email = ?', key);
+    if (existing && Date.now() - new Date(existing.created_at).getTime() < 60_000) return null;
+    const data = payload ? JSON.stringify(payload) : existing?.payload;
+    if (!data) return null;
+    const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+    const now = new Date();
+    const expires = new Date(now.getTime() + DatabaseService.SIGNUP_CODE_MINUTES * 60_000);
+    await this.db.run('DELETE FROM signup_verifications WHERE email = ?', key);
+    await this.db.run(
+      'INSERT INTO signup_verifications (email, code_hash, payload, created_at, expires_at, attempts) VALUES (?, ?, ?, ?, ?, 0)',
+      key, DatabaseService.signupCodeHash(key, code), data, now.toISOString(), expires.toISOString());
+    return code;
+  }
+
+  /**
+   * Checks a sign-up code. Returns the stored payload once (the pending row is
+   * removed), 'wrong' for a wrong code, or 'expired' when there is nothing to
+   * confirm: unknown, expired, or too many wrong tries.
+   */
+  public async consumeSignupCode(email: string, code: string): Promise<Record<string, unknown> | 'wrong' | 'expired'> {
+    const key = email.toLowerCase().trim();
+    const row = await this.db.get<{ code_hash: string; payload: string; expires_at: string; attempts: number }>(
+      'SELECT code_hash, payload, expires_at, attempts FROM signup_verifications WHERE email = ?', key);
+    if (!row) return 'expired';
+    if (new Date(row.expires_at).getTime() < Date.now()
+      || Number(row.attempts) >= DatabaseService.SIGNUP_CODE_ATTEMPTS) {
+      await this.db.run('DELETE FROM signup_verifications WHERE email = ?', key);
+      return 'expired';
+    }
+    const expected = Buffer.from(row.code_hash, 'hex');
+    const given = Buffer.from(DatabaseService.signupCodeHash(key, code.trim()), 'hex');
+    if (!crypto.timingSafeEqual(expected, given)) {
+      await this.db.run('UPDATE signup_verifications SET attempts = attempts + 1 WHERE email = ?', key);
+      return Number(row.attempts) + 1 >= DatabaseService.SIGNUP_CODE_ATTEMPTS ? 'expired' : 'wrong';
+    }
+    // Claim it, so two simultaneous requests cannot both create the account.
+    const claimed = await this.db.run('DELETE FROM signup_verifications WHERE email = ? AND code_hash = ?', key, row.code_hash);
+    if (Number(claimed.changes ?? 0) !== 1) return 'expired';
+    return JSON.parse(row.payload) as Record<string, unknown>;
+  }
+
   private static hashToken(token: string): string {
     return crypto.createHash('sha256').update(token).digest('hex');
   }

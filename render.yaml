@@ -68,8 +68,10 @@ services:
       # (client) ID of your Entra ID app (SETUP-SIGN-IN-AND-EMAIL.md). Off when empty.
       - key: MICROSOFT_CLIENT_ID
         sync: false
-      # Password-reset emails through Resend's HTTPS API (Render's free plan
-      # blocks mail ports). MAIL_FROM e.g. "IINVTY <no-reply@iinvty.com>".
+      # Sign-up codes and password-reset emails through Resend's HTTPS API
+      # (Render's free plan blocks mail ports). MAIL_FROM e.g.
+      # "IINVTY <no-reply@iinvty.com>". Once both are set, new accounts must
+      # enter the 6-digit code emailed to them (EMAIL_VERIFICATION=off disables).
       - key: RESEND_API_KEY
         sync: false
       - key: MAIL_FROM

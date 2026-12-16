@@ -48,7 +48,7 @@ marks its domain as verified (`xms_edov`), or else uses the sign-in name, whose
 domain the tenant must own. Guest accounts (`#EXT#`) are refused. Personal
 Microsoft accounts' addresses are verified by Microsoft.
 
-## Password-reset email
+## Email: sign-up codes and password reset
 
 Render's free plan blocks the usual mail ports, so email goes through Resend's
 HTTPS API.
@@ -61,9 +61,22 @@ HTTPS API.
    - `RESEND_API_KEY` = the key (paste it only here, never in chat or Git).
    - `MAIL_FROM` = `IINVTY <no-reply@iinvty.com>`.
    - `APP_PUBLIC_URL` must be the portal's address (already set).
-5. Save and deploy. "Forgot password?" now asks for an email address.
+5. Save and deploy. Two things switch on by themselves:
+   - **Create account** emails a 6-digit code to the address typed in. The
+     account is created only when that code is entered, so nobody can register
+     with an address they do not own.
+   - **Forgot password?** asks for an email address and sends a reset link.
 
-How it protects accounts:
+Sign-up codes:
+- expire in 15 minutes and work once; only a hash is stored;
+- five wrong tries cancel the code (start again or "Send a new code");
+- one new code per address per minute; "Send a new code" gives the same reply
+  whether or not a sign-up is waiting;
+- Google and Microsoft accounts need no code: those providers already confirm
+  the address.
+- To turn codes off while keeping reset emails, set `EMAIL_VERIFICATION=off`.
+
+Password reset:
 - the reply is the same whether or not the address has an account;
 - the link works once and expires in 30 minutes;
 - only a hash of the token is stored;

@@ -2,9 +2,9 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import crypto from 'crypto';
 import { dbService, normalisePhone } from '../db/database';
-import { env, isPasswordResetEnabled } from '../config/env';
+import { env, isEmailVerificationEnabled, isPasswordResetEnabled } from '../config/env';
 import { verifyMicrosoftIdToken } from '../services/microsoft.service';
-import { passwordResetMessage, sendMail } from '../services/mail.service';
+import { passwordResetMessage, sendMail, signupCodeMessage } from '../services/mail.service';
 import { bumpUsage, countAdmins as countActiveAdmins, recordEvent } from '../services/ops.service';
 
 /**
@@ -63,6 +63,13 @@ const changePasswordSchema = z.object({
   newPassword: z.string().min(12, 'Password must be at least 12 characters')
     .max(200, 'Password must be at most 200 characters'),
 });
+
+const signupVerifySchema = z.object({
+  email: z.string().trim().email('Valid email is required').max(320),
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code from the email.'),
+});
+
+const signupResendSchema = z.object({ email: z.string().trim().email().max(320) });
 
 const deleteAccountSchema = z.object({ confirmEmail: z.string().min(3).max(320) });
 
@@ -168,6 +175,50 @@ async function verifyGoogleToken(
   return { email, name: profile.name, picture: profile.picture };
 }
 
+/**
+ * Creates an email account and signs it in. Reached straight from /signup, or
+ * from /signup/verify once the emailed code has been confirmed.
+ */
+async function finishEmailSignup(
+  req: Request,
+  res: Response,
+  data: { email: string; password_hash: string; salt: string; name: string; company_name: string },
+): Promise<void> {
+  if (await dbService.findUserByEmail(data.email)) {
+    res.status(409).json({
+      success: false,
+      error: { code: 'USER_EXISTS', message: 'An account with this email address already exists. Please log in.' },
+    });
+    return;
+  }
+  const now = new Date().toISOString();
+  const user = await dbService.createUser({
+    id: `usr-${crypto.randomBytes(8).toString('hex')}`,
+    email: data.email,
+    password_hash: data.password_hash,
+    salt: data.salt,
+    name: data.name,
+    company_name: data.company_name,
+    // Everyone who signs up themselves is an analyst. Elevation is an
+    // administrator's act, not a field in the request.
+    role: 'ESG_ANALYST',
+    auth_provider: 'email',
+    created_at: now,
+    updated_at: now,
+  });
+
+  const token = await dbService.createSession(user.id);
+  await recordEvent({ type: 'auth.signup', userId: user.id, req, detail: { via: 'email' } });
+  await signedIn(req, user.id, 'signup');
+
+  res.status(201).json({
+    success: true,
+    message: 'Account successfully registered and authenticated.',
+    user,
+    token,
+  });
+}
+
 export const authController = {
   // 1. Email + Password Sign Up
   signup: async (req: Request, res: Response) => {
@@ -200,33 +251,31 @@ export const authController = {
       }
 
       const { hash, salt } = dbService.hashPassword(password);
-      const userId = `usr-${crypto.randomBytes(8).toString('hex')}`;
 
-      const user = await dbService.createUser({
-        id: userId,
-        email,
-        password_hash: hash,
-        salt,
-        name,
-        company_name: companyName,
-        // Everyone who signs up themselves is an analyst. Elevation is an
-        // administrator's act, not a field in the request.
-        role: 'ESG_ANALYST',
-        auth_provider: 'email',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      });
+      if (isEmailVerificationEnabled) {
+        // Prove the address belongs to the person first: the account is
+        // created only when the code mailed to it comes back.
+        const code = await dbService.createSignupCode(email, {
+          email: email.trim(), password_hash: hash, salt, name, company_name: companyName,
+        });
+        if (code && !(await sendMail(signupCodeMessage(email.trim(), name, code, dbService.signupCodeMinutes)))) {
+          res.status(503).json({
+            success: false,
+            error: { code: 'MAIL_FAILED', message: 'The verification email could not be sent. Please try again in a few minutes.' },
+          });
+          return;
+        }
+        await recordEvent({ type: 'auth.signup_code_sent', subject: email.toLowerCase().trim(), req, detail: { resent: false, throttled: !code } });
+        res.status(202).json({
+          success: true,
+          verificationRequired: true,
+          email: email.trim(),
+          message: `We sent a 6-digit code to ${email.trim()}. Enter it to finish creating your account.`,
+        });
+        return;
+      }
 
-      const token = await dbService.createSession(user.id);
-      await recordEvent({ type: 'auth.signup', userId: user.id, req, detail: { via: 'email' } });
-      await signedIn(req, user.id, 'signup');
-
-      res.status(201).json({
-        success: true,
-        message: 'Account successfully registered and authenticated.',
-        user,
-        token,
-      });
+      await finishEmailSignup(req, res, { email, password_hash: hash, salt, name, company_name: companyName });
     } catch (error: any) {
       console.error('[AUTH SIGNUP ERROR]', error);
       res.status(500).json({
@@ -236,6 +285,63 @@ export const authController = {
           message: 'An internal error occurred during registration.',
         },
       });
+    }
+  },
+
+  // 1b. Confirm the code emailed at sign-up; creates the account.
+  signupVerify: async (req: Request, res: Response) => {
+    try {
+      const parsed = signupVerifySchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message || 'Invalid input data' },
+        });
+        return;
+      }
+      const result = await dbService.consumeSignupCode(parsed.data.email, parsed.data.code);
+      if (result === 'wrong') {
+        res.status(400).json({ success: false, error: { code: 'CODE_WRONG', message: 'That code is not right. Check the email and try again.' } });
+        return;
+      }
+      if (result === 'expired') {
+        res.status(410).json({
+          success: false,
+          error: { code: 'CODE_EXPIRED', message: 'This code has expired or was tried too many times. Send a new code, or start again.' },
+        });
+        return;
+      }
+      await finishEmailSignup(req, res, {
+        email: String(result.email),
+        password_hash: String(result.password_hash),
+        salt: String(result.salt),
+        name: String(result.name),
+        company_name: String(result.company_name),
+      });
+    } catch (error: any) {
+      console.error('[AUTH SIGNUP VERIFY ERROR]', error);
+      res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: 'An internal error occurred during registration.' } });
+    }
+  },
+
+  // 1c. Send the sign-up code again. Same reply whether or not a sign-up is waiting.
+  signupResend: async (req: Request, res: Response) => {
+    const reply = { success: true, message: 'If a sign-up is waiting for that address, a new code is on its way.' };
+    try {
+      const parsed = signupResendSchema.safeParse(req.body);
+      if (!parsed.success || !isEmailVerificationEnabled) {
+        res.status(200).json(reply);
+        return;
+      }
+      const code = await dbService.createSignupCode(parsed.data.email);
+      res.status(200).json(reply);
+      if (code) {
+        await sendMail(signupCodeMessage(parsed.data.email, '', code, dbService.signupCodeMinutes));
+        await recordEvent({ type: 'auth.signup_code_sent', subject: parsed.data.email.toLowerCase(), req, detail: { resent: true } });
+      }
+    } catch (error: any) {
+      console.error('[AUTH SIGNUP RESEND ERROR]', error);
+      if (!res.headersSent) res.status(200).json(reply);
     }
   },
 

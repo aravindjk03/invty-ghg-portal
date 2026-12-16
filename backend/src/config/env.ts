@@ -66,6 +66,12 @@ const envSchema = z.object({
   MAIL_PROVIDER: z.enum(['resend', 'console']).optional(),
   /** The public address of the customer portal; reset links point here. */
   APP_PUBLIC_URL: z.string().optional(),
+  /**
+   * 'required': a new email account is created only after the 6-digit code
+   * mailed to it is entered. 'off': accounts are created at once. Unset: on in
+   * production whenever email can be sent, off elsewhere.
+   */
+  EMAIL_VERIFICATION: z.enum(['required', 'off']).optional(),
   /** Minimum password length accepted at registration. */
   MIN_PASSWORD_LENGTH: z.string().transform((v) => parseInt(v, 10)).prefault('12'),
   DATA_DIR: z.string().optional(),
@@ -146,3 +152,8 @@ export const isMicrosoftSignInEnabled = Boolean(env.MICROSOFT_CLIENT_ID);
 /** Password-reset emails can actually be delivered. */
 export const isPasswordResetEnabled = Boolean(env.APP_PUBLIC_URL || env.NODE_ENV !== 'production')
   && (env.MAIL_PROVIDER === 'console' || Boolean(env.RESEND_API_KEY && env.MAIL_FROM));
+const mailConfigured = env.MAIL_PROVIDER === 'console' || Boolean(env.RESEND_API_KEY && env.MAIL_FROM);
+/** New email sign-ups must confirm a code sent to their address before the account exists. */
+export const isEmailVerificationEnabled = mailConfigured && (
+  env.EMAIL_VERIFICATION === 'required'
+  || (env.EMAIL_VERIFICATION === undefined && env.NODE_ENV === 'production'));

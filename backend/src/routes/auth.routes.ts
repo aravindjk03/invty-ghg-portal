@@ -2,12 +2,15 @@ import { Router } from 'express';
 import { authController } from '../controllers/auth.controller';
 import { authRateLimiter, resetRequestLimiter } from '../middleware/rateLimiter';
 import { requireAuth } from '../middleware/requireAuth';
-import { env, isMicrosoftSignInEnabled, isPasswordResetEnabled } from '../config/env';
+import { env, isEmailVerificationEnabled, isMicrosoftSignInEnabled, isPasswordResetEnabled } from '../config/env';
 
 const router = Router();
 
 // POST /api/v1/auth/signup - Register new account in SQLite database
 router.post('/signup', authRateLimiter, authController.signup);
+// The code emailed at sign-up: confirm it, or ask for another.
+router.post('/signup/verify', authRateLimiter, authController.signupVerify);
+router.post('/signup/resend', resetRequestLimiter, authController.signupResend);
 
 // POST /api/v1/auth/login - Authenticate with email & password against SQLite database
 router.post('/login', authRateLimiter, authController.login);
@@ -40,6 +43,7 @@ router.get('/status', (_req, res) => {
       google: Boolean(env.GOOGLE_CLIENT_ID),
       microsoft: isMicrosoftSignInEnabled,
       passwordReset: isPasswordResetEnabled,
+      emailVerification: isEmailVerificationEnabled,
       mobile: false,
     },
     // Client ids are public by design (they appear in every sign-in page);
