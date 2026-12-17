@@ -29,7 +29,7 @@ const AdminApp: React.FC = () => {
   return (
     <div className="min-h-screen bg-canvas text-brand-body">
       <header className="flex items-center justify-between gap-3 px-4 sm:px-6 h-14 border-b border-border bg-white">
-        <span className="font-mono font-bold tracking-wide text-[14px] text-brand-heading">IINVTY · OPS</span>
+        <span className="font-brand font-bold tracking-wide text-[14px] text-brand-heading">IINVTY · OPS</span>
         <span className="flex items-center gap-3 text-[12.5px] text-brand-muted">
           <span className="hidden sm:inline">{user.email}</span>
           <button type="button" onClick={signOut} className="inline-flex items-center gap-1.5 text-brand-body hover:text-red-600">

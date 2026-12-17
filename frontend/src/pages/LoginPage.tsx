@@ -584,7 +584,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
               className="w-10 h-10 object-contain drop-shadow-md brightness-110"
             />
             <div className="flex flex-col">
-              <span className="font-mono font-bold text-white tracking-wider text-base">IINVTY</span>
+              <span className="font-brand font-bold text-white tracking-wider text-base">IINVTY</span>
               <span className="text-[11px] text-slate-300 font-medium">Carbon accounting</span>
             </div>
           </div>

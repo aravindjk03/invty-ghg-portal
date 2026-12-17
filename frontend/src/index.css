@@ -73,7 +73,7 @@
   body {
     background-color: var(--canvas);
     color: var(--text-body);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'IBM Plex Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
     font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -82,6 +82,7 @@
 
   /* Monospaced Tabular Figures for All Financial & Emissions Metrics */
   .tabular-nums,
+  .font-mono,
   input[type="number"],
   .number-val {
     font-variant-numeric: tabular-nums;
