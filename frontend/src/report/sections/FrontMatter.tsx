@@ -10,7 +10,7 @@ export const CoverPage: React.FC<{ report: GhgInventoryReport }> = ({ report }) 
       <div className="flex flex-col h-full min-h-[980px] justify-between">
         <div>
           <img src={`${import.meta.env.BASE_URL}invty-logo.png`} alt="IINVTY" className="w-10 h-10 object-contain" />
-          <p className="mt-2 font-mono text-xs font-bold tracking-[0.2em] text-brand-heading">IINVTY · GHG PORTAL</p>
+          <p className="mt-2 font-brand text-xs font-bold tracking-[0.2em] text-brand-heading">IINVTY · GHG PORTAL</p>
         </div>
 
         <div>

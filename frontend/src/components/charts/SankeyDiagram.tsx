@@ -206,7 +206,7 @@ export const SankeyDiagram: React.FC<SankeyDiagramProps> = ({ rows }) => {
               <text x="12" y="20" fontSize="10" fontWeight="700" fill="var(--text-muted)" letterSpacing="0.05em">
                 TOTAL INVENTORY
               </text>
-              <text x="12" y="38" fontSize="15" fontWeight="700" fontFamily="JetBrains Mono" fill="var(--text-heading)">
+              <text x="12" y="38" fontSize="15" fontWeight="700" fontFamily="IBM Plex Sans" fill="var(--text-heading)">
                 {totalEmissions.toFixed(1)} tCO₂e
               </text>
             </g>

@@ -64,8 +64,12 @@ export default {
         'nm-inset-input': 'var(--nm-inset-input)',
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+        // One corporate typeface for all text. Figures that used to be set in
+        // a code font now use the same face with tabular numerals (index.css).
+        sans: ['"IBM Plex Sans"', '"Segoe UI"', 'system-ui', '-apple-system', 'Arial', 'sans-serif'],
+        mono: ['"IBM Plex Sans"', '"Segoe UI"', 'system-ui', '-apple-system', 'Arial', 'sans-serif'],
+        // The IINVTY wordmark only: kept exactly as it was.
+        brand: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
     },
   },

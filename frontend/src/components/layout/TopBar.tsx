@@ -374,7 +374,7 @@ export const TopBar: React.FC<TopBarProps> = ({ currentPage, onNavigate }) => {
               className="w-8 h-8 object-contain transition-transform group-hover:scale-105"
             />
             <div className="flex flex-col text-left">
-              <span className="font-mono font-bold text-[14px] tracking-wider text-[#0F172A] leading-tight">
+              <span className="font-brand font-bold text-[14px] tracking-wider text-[#0F172A] leading-tight">
                 IINVTY
               </span>
               <span className="text-[9px] uppercase tracking-widest text-[#94A3B8] font-semibold leading-tight">
