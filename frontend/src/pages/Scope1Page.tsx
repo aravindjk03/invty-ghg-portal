@@ -1,3 +1,4 @@
+import { QuickUpload } from '../components/import/QuickUpload';
 import React, { useState } from 'react';
 import { Accordion } from '../components/ui/Accordion';
 import { ActivityRow } from '../components/ui/ActivityRow';
@@ -194,6 +195,8 @@ export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
               Record fuel consumption in boilers, furnaces, plant vehicles, chemical process reactions, and HVAC refrigerant recharges.
             </p>
           </div>
+
+          <QuickUpload />
 
           {/* ACCORDION 1: Stationary Combustion */}
           <Accordion

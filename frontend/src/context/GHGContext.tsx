@@ -115,7 +115,10 @@ interface GHGContextType {
   addRow: (scope: 'scope-1' | 'scope-2' | 'scope-3', category: string) => void;
   deleteRow: (scope: 'scope-1' | 'scope-2' | 'scope-3', id: string) => void;
   duplicateRow: (scope: 'scope-1' | 'scope-2' | 'scope-3', id: string) => void;
-  addBatchEntries: (scope: 'scope-1' | 'scope-2' | 'scope-3', entries: Partial<ActivityEntry>[]) => void;
+  /** Adds rows and returns their ids, so an import can be undone. */
+  addBatchEntries: (scope: 'scope-1' | 'scope-2' | 'scope-3', entries: Partial<ActivityEntry>[], options?: { quiet?: boolean }) => string[];
+  /** Removes the rows with these ids from every scope (undo of an import). */
+  removeEntries: (ids: string[]) => void;
   updateScenario: (scenario: Partial<WhatIfScenario>) => void;
   recalculateAll: () => void;
   resetToDefaults: () => void;
@@ -1012,13 +1015,14 @@ function reconcileUnits(entries: ActivityEntry[]): ActivityEntry[] {
   );
 
   const addBatchEntries = useCallback(
-    (scope: 'scope-1' | 'scope-2' | 'scope-3', entries: Partial<ActivityEntry>[]) => {
+    (scope: 'scope-1' | 'scope-2' | 'scope-3', entries: Partial<ActivityEntry>[], options?: { quiet?: boolean }): string[] => {
+      const batch = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const mapped = entries.map((e, idx) => {
         const factor = e.emissionFactor || DEFAULT_FACTORS[0];
         const amount = e.amount || 0;
 
         return {
-          id: `${scope}-import-${Date.now()}-${idx}`,
+          id: `${scope}-import-${batch}-${idx}`,
           facility: e.facility || 'Main Plant Facility',
           scope,
           category: e.category || (scope === 'scope-1' ? 'stationary_combustion' : 'purchased_electricity'),
@@ -1041,10 +1045,19 @@ function reconcileUnits(entries: ActivityEntry[]): ActivityEntry[] {
       else if (scope === 'scope-2') setScope2Entries((prev) => [...prev, ...mapped]);
       else setScope3Entries((prev) => [...prev, ...mapped]);
 
-      addToast('success', `Imported ${mapped.length} rows successfully`);
+      if (!options?.quiet) addToast('success', `Imported ${mapped.length} rows successfully`);
+      return mapped.map((row) => row.id);
     },
     [addToast, currentUser]
   );
+
+  const removeEntries = useCallback((ids: string[]) => {
+    const gone = new Set(ids);
+    const keep = (prev: ActivityEntry[]) => prev.filter((row) => !gone.has(row.id));
+    setScope1Entries(keep);
+    setScope2Entries(keep);
+    setScope3Entries(keep);
+  }, []);
 
   const updateScenario = useCallback((updates: Partial<WhatIfScenario>) => {
     setScenario((prev) => ({ ...prev, ...updates }));
@@ -1180,6 +1193,7 @@ function reconcileUnits(entries: ActivityEntry[]): ActivityEntry[] {
         deleteRow,
         duplicateRow,
         addBatchEntries,
+        removeEntries,
         updateScenario,
         recalculateAll,
         resetToDefaults,

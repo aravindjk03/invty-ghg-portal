@@ -230,7 +230,7 @@ export function findHeaderRow(rows: unknown[][]): number {
       else if (top >= 1) score += 0.5;
       if (monthHeader(cell)) months++;
     });
-    if (months >= 3) score += 2;
+    if (months >= 2) score += 2;
     // A header is followed by data, not by the end of the sheet.
     const next = rows.slice(r + 1, r + 6);
     if (!next.some((line) => (line ?? []).some((cell) => toNumber(cell) !== undefined || cell instanceof Date))) {
@@ -292,7 +292,8 @@ export function detectLayout(rows: unknown[][]): SheetLayout {
       if (month && profiles[col] && profiles[col].numeric >= 0.6) monthColumns.push({ col, ...month });
     });
   }
-  const wide = monthColumns.length >= 3;
+  // Two months side by side are already a year laid across the page.
+  const wide = monthColumns.length >= 2;
   const taken = new Set<number>(wide ? monthColumns.map((m) => m.col) : []);
 
   // Every (field, column) pair that fits, strongest first; each column and field used once.

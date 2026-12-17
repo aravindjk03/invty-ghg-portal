@@ -1,3 +1,4 @@
+import { QuickUpload } from '../components/import/QuickUpload';
 import React, { useState } from 'react';
 import { useGHG } from '../context/GHGContext';
 import { Card } from '../components/ui/Card';
@@ -85,6 +86,8 @@ export const Scope2Page: React.FC<Scope2PageProps> = ({ onNavigate }) => {
             : 'Purchased electricity, steam, heating and cooling. Under the GHG Protocol Scope 2 Guidance both the location-based (grid average) and market-based (contractual instrument) figures are calculated, and reported side by side.'}
         </p>
       </div>
+
+      <QuickUpload className="mb-6" />
 
       {/* Mode Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 bg-surface-raised p-3 rounded-xl border border-border">
