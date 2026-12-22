@@ -1,12 +1,8 @@
 # Handoff
 
-From: Senior Engineer (plan S1–S9, ADR-002) → To: SDE.
+**From:** QA + Security (pass) → **To:** Owner (merge decision), then DevOps
 
-Spec: `specs/2026-12-22-settings-redesign-design.md`.
-
-Owner rules that bind this work:
-- No changes to `ghg_core`, calculations, API contracts or saved formats.
-- Keep autosave, backup/restore, pilot code, invitations and sign-in working.
-- Logo unchanged.
-- Tests not weakened.
-- Merge only on the owner's explicit OK.
+- What changed: Settings is now a left-menu page with 7 sections (Organisation, Reporting, Team, Plan & usage, Data & backup, Account, Danger zone). Frontend only; see decisions/sde/settings-redesign.md.
+- Evidence: reviews/2026-12-22-settings-qa-report.md, reviews/2026-12-22-settings-security-review.md.
+- After merge: confirm the Render static-site deploy is live; open `?page=settings#plan` once.
+- Owner rules still apply: no engine/formula/factor/API changes without approval; merge only on explicit OK; reset `main-nc1t21` after merge.
