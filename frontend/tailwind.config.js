@@ -11,6 +11,7 @@ export default {
           sunken: 'var(--surface-sunken)',
         },
         brand: {
+          primary: 'var(--blue-600)',
           heading: 'var(--text-heading)',
           body: 'var(--text-body)',
           link: 'var(--text-link)',
@@ -18,6 +19,11 @@ export default {
           decorative: 'var(--text-decorative)',
         },
         blue: {
+          950: 'var(--blue-950)',
+          900: 'var(--blue-900)',
+          800: 'var(--blue-800)',
+          400: 'var(--blue-400)',
+          300: 'var(--blue-300)',
           50: 'var(--blue-50)',
           100: 'var(--blue-100)',
           200: 'var(--blue-200)',
@@ -62,6 +68,19 @@ export default {
         'nm-raised-lg': 'var(--nm-raised-lg)',
         'nm-pressed': 'var(--nm-pressed)',
         'nm-inset-input': 'var(--nm-inset-input)',
+      },
+      // One layer order for the whole app (ADR-001). Never write a raw
+      // z-index number: pick the layer by what the thing is.
+      zIndex: {
+        raised: '10',     // a cell or card lifted over its neighbours
+        sticky: '20',     // sticky table heads, sticky side rails
+        bottombar: '30',  // fixed page action bars
+        header: '40',     // the app header
+        dropdown: '50',   // menus and popovers opened from the header or a page
+        drawer: '60',     // mobile navigation drawer and its backdrop
+        modal: '70',      // dialogs and their backdrop
+        toast: '80',      // notices that must stay readable over dialogs
+        tooltip: '90',    // hover help, always on top
       },
       fontFamily: {
         // One corporate typeface for all text. Figures that used to be set in

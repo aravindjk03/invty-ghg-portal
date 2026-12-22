@@ -128,7 +128,7 @@ export const MethodsPage: React.FC<MethodsPageProps> = ({ onNavigate }) => {
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-3xl">
-            <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-scope-1 block">
+            <span className="text-[12px] font-bold text-scope-1 block">
               SCOPE 1 — CALCULATED BY METHOD
             </span>
             <h1 className="text-[32px] font-bold text-brand-heading tracking-tight mt-0.5">
@@ -144,7 +144,7 @@ export const MethodsPage: React.FC<MethodsPageProps> = ({ onNavigate }) => {
           </div>
 
           <Card className="px-5 py-4 min-w-[220px]">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
+            <span className="text-[12px] font-bold text-brand-muted">
               These sources, {gwpSet} basis
             </span>
             <div className="flex items-baseline gap-1.5 mt-1">

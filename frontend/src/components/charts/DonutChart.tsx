@@ -18,8 +18,14 @@ export const DonutChart: React.FC<DonutChartProps> = ({
   centerLabel = 'Top Sources',
   centerValue,
 }) => {
+  // Nothing calculated yet: draw the empty ring rather than a blank square, so
+  // the card reads as "no data" and not as a chart that failed to load.
+  const hasData = data.some((d) => Number.isFinite(d.value) && d.value > 0);
   return (
     <div className="relative w-full h-64 flex items-center justify-center">
+      {!hasData && (
+        <div aria-hidden className="absolute w-[190px] h-[190px] rounded-full border-[30px] border-surface-sunken" />
+      )}
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Tooltip
@@ -56,7 +62,7 @@ export const DonutChart: React.FC<DonutChartProps> = ({
 
       {/* Center Label */}
       <div className="absolute flex flex-col items-center justify-center pointer-events-none text-center">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-muted">
+        <span className="text-[12px] font-semibold text-brand-muted">
           {centerLabel}
         </span>
         {centerValue && (
@@ -64,6 +70,7 @@ export const DonutChart: React.FC<DonutChartProps> = ({
             {centerValue}
           </span>
         )}
+        {!hasData && <span className="text-[11px] text-brand-muted mt-0.5">Nothing calculated yet</span>}
       </div>
     </div>
   );

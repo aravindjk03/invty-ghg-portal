@@ -55,74 +55,6 @@ export const ScopeHubPage: React.FC<ScopeHubPageProps> = ({ onNavigate }) => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Main Content Area: Columns 1 to 8 */}
         <div className="lg:col-span-8 flex flex-col gap-6">
-          {/* Product Carbon Footprint - any product, creation and use */}
-          <Card
-            interactive
-            onClick={() => onNavigate('product-carbon')}
-            className="p-6"
-          >
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-              <div className="flex-1">
-                <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-brand-link block">
-                  Product lifecycle · ISO 14067
-                </span>
-                <h2 className="mt-1.5 text-xl font-bold text-brand-heading flex items-center gap-2">
-                  <Package className="w-5 h-5 text-brand-link" />
-                  Product Carbon Footprint
-                </h2>
-                <p className="text-sm text-brand-muted mt-1.5 max-w-2xl leading-relaxed">
-                  Name any product or material. AI breaks down how it is made and used, and the calculation engine
-                  works out the carbon from creating it and from using it.
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2 text-xs text-brand-body">
-                  <span className="rounded-md border border-border bg-surface px-2 py-1">Creation emissions</span>
-                  <span className="rounded-md border border-border bg-surface px-2 py-1">Use-phase emissions</span>
-                  <span className="rounded-md border border-border bg-surface px-2 py-1">AI analysis &amp; reduction ideas</span>
-                </div>
-              </div>
-              <Button
-                variant="primary"
-                size="sm"
-                className="self-start md:self-center"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onNavigate('product-carbon');
-                }}
-                rightIcon={<ArrowRight size={14} />}
-              >
-                Estimate a product
-              </Button>
-            </div>
-          </Card>
-
-          {/* CBAM calculator - EU border carbon, its own report */}
-          <Card interactive onClick={() => onNavigate('cbam')} className="p-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-              <div className="flex-1">
-                <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-brand-link block">
-                  EU border carbon · CBAM definitive period
-                </span>
-                <h2 className="mt-1.5 text-xl font-bold text-brand-heading flex items-center gap-2">
-                  <Globe className="w-5 h-5 text-brand-link" />
-                  CBAM Calculator
-                </h2>
-                <p className="text-sm text-brand-muted mt-1.5 max-w-2xl leading-relaxed">
-                  Embedded emissions of steel, aluminium, cement, fertilisers, hydrogen and electricity exported to the EU,
-                  or the certificates an EU importer must buy, using the Commission's own default values and benchmarks.
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2 text-xs text-brand-body">
-                  <span className="rounded-md border border-border bg-surface px-2 py-1">Exporter &amp; importer</span>
-                  <span className="rounded-md border border-border bg-surface px-2 py-1">Precursors &amp; free allocation</span>
-                  <span className="rounded-md border border-border bg-surface px-2 py-1">Own report: PDF, Excel, XML</span>
-                </div>
-              </div>
-              <Button variant="primary" size="sm" className="self-start md:self-center"
-                onClick={(e) => { e.stopPropagation(); onNavigate('cbam'); }} rightIcon={<ArrowRight size={14} />}>
-                Open CBAM calculator
-              </Button>
-            </div>
-          </Card>
-
           {/* Scope 1 & Scope 2 Side-by-Side Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
             {/* Scope 1 Card */}
@@ -133,7 +65,7 @@ export const ScopeHubPage: React.FC<ScopeHubPageProps> = ({ onNavigate }) => {
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold uppercase tracking-wide bg-orange-50 text-orange-800 border border-orange-200">
+                  <span className="px-2 py-0.5 rounded text-[12px] font-mono font-bold bg-orange-50 text-orange-800 border border-orange-200">
                     SCOPE 1
                   </span>
                   <span className="text-[11px] font-mono text-brand-muted">Scope 1</span>
@@ -201,7 +133,7 @@ export const ScopeHubPage: React.FC<ScopeHubPageProps> = ({ onNavigate }) => {
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold uppercase tracking-wide bg-blue-50 text-blue-800 border border-blue-200">
+                  <span className="px-2 py-0.5 rounded text-[12px] font-mono font-bold bg-blue-50 text-blue-800 border border-blue-200">
                     SCOPE 2
                   </span>
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
@@ -263,7 +195,7 @@ export const ScopeHubPage: React.FC<ScopeHubPageProps> = ({ onNavigate }) => {
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-border">
                 <div>
                   <div className="flex items-center gap-2 mb-2">
-                    <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold uppercase tracking-wide bg-purple-50 text-purple-800 border border-purple-200">
+                    <span className="px-2 py-0.5 rounded text-[12px] font-mono font-bold bg-purple-50 text-purple-800 border border-purple-200">
                       SCOPE 3
                     </span>
                     <span className="text-xs font-semibold text-brand-muted">All 15 categories available</span>
@@ -277,7 +209,7 @@ export const ScopeHubPage: React.FC<ScopeHubPageProps> = ({ onNavigate }) => {
                 </div>
 
                 <div className="text-left sm:text-right flex-shrink-0 bg-surface sm:bg-transparent p-3 sm:p-0 rounded border sm:border-0 border-border">
-                  <span className="text-[11px] font-bold text-brand-muted uppercase tracking-wider block">
+                  <span className="text-[12px] font-bold text-brand-muted block">
                     Scope 3 Total
                   </span>
                   <div className="flex items-baseline sm:justify-end gap-1 mt-0.5">
@@ -292,7 +224,7 @@ export const ScopeHubPage: React.FC<ScopeHubPageProps> = ({ onNavigate }) => {
               {/* 15 Scope 3 Category Screening Grid */}
               <div className="mt-5">
                 <div className="flex items-center justify-between mb-2.5">
-                  <span className="text-xs font-bold text-brand-heading uppercase tracking-wider">
+                  <span className="text-xs font-bold text-brand-heading">
                     The 15 Scope 3 categories
                   </span>
                   <span className="text-xs text-brand-muted font-mono">
@@ -317,6 +249,7 @@ export const ScopeHubPage: React.FC<ScopeHubPageProps> = ({ onNavigate }) => {
                               ? `${count} row${count === 1 ? '' : 's'}`
                               : 'nothing entered yet'
                         }`}
+                        className="block w-full"
                       >
                         <button
                           type="button"
@@ -324,7 +257,7 @@ export const ScopeHubPage: React.FC<ScopeHubPageProps> = ({ onNavigate }) => {
                             e.stopPropagation();
                             onNavigate('scope-3');
                           }}
-                          className={`h-9 rounded border text-xs flex flex-col items-center justify-center transition-colors cursor-pointer ${
+                          className={`w-full h-10 rounded border text-xs flex flex-col items-center justify-center transition-colors cursor-pointer ${
                             isActive
                               ? 'bg-purple-700 text-white border-purple-800 font-bold'
                               : 'bg-surface text-brand-muted border-border hover:bg-slate-200/60'
@@ -370,10 +303,70 @@ export const ScopeHubPage: React.FC<ScopeHubPageProps> = ({ onNavigate }) => {
             </div>
           </Card>
 
+          {/* Product tools: secondary to the inventory, so they follow it */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+          {/* Product Carbon Footprint - any product, creation and use */}
+          <Card
+            interactive
+            onClick={() => onNavigate('product-carbon')}
+            className="p-5 h-full"
+          >
+            <div className="flex flex-col h-full justify-between gap-4">
+              <div className="flex-1">
+                <span className="text-[12px] font-medium text-brand-muted block">
+                  Product lifecycle · ISO 14067
+                </span>
+                <h2 className="mt-1.5 text-lg font-semibold text-brand-heading flex items-center gap-2">
+                  <Package className="w-5 h-5 text-brand-link" />
+                  Product Carbon Footprint
+                </h2>
+                <p className="text-sm text-brand-muted mt-1.5 max-w-2xl leading-relaxed">
+                  Name any product or material. AI breaks down how it is made and used, and the calculation engine
+                  works out the carbon from creating it and from using it.
+                </p>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="self-start"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onNavigate('product-carbon');
+                }}
+                rightIcon={<ArrowRight size={14} />}
+              >
+                Estimate a product
+              </Button>
+            </div>
+          </Card>
+
+          {/* CBAM calculator - EU border carbon, its own report */}
+          <Card interactive onClick={() => onNavigate('cbam')} className="p-5 h-full">
+            <div className="flex flex-col h-full justify-between gap-4">
+              <div className="flex-1">
+                <span className="text-[12px] font-medium text-brand-muted block">
+                  EU border carbon · CBAM definitive period
+                </span>
+                <h2 className="mt-1.5 text-lg font-semibold text-brand-heading flex items-center gap-2">
+                  <Globe className="w-5 h-5 text-brand-link" />
+                  CBAM Calculator
+                </h2>
+                <p className="text-sm text-brand-muted mt-1.5 max-w-2xl leading-relaxed">
+                  Embedded emissions of steel, aluminium, cement, fertilisers, hydrogen and electricity exported to the EU,
+                  or the certificates an EU importer must buy, using the Commission's own default values and benchmarks.
+                </p>
+              </div>
+              <Button variant="primary" size="sm" className="self-start"
+                onClick={(e) => { e.stopPropagation(); onNavigate('cbam'); }} rightIcon={<ArrowRight size={14} />}>
+                Open CBAM calculator
+              </Button>
+            </div>
+          </Card>
+          </div>
         </div>
 
         {/* Right Rail: Columns 9 to 12 */}
-        <div className="lg:col-span-4">
+        <div className="lg:col-span-4 lg:sticky lg:top-[88px]">
           <SummaryRail onGenerateReport={() => onNavigate('report')} />
         </div>
       </div>

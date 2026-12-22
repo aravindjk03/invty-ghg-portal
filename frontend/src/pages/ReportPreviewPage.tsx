@@ -125,7 +125,7 @@ export const ReportPreviewPage: React.FC<ReportPreviewPageProps> = () => {
         <div id="report-document-container" className="min-w-0 w-full lg:col-span-8 flex flex-col items-center gap-6 print:w-full print:p-0">
           <div className="w-full flex items-center justify-between print:hidden">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-brand-muted">
+              <span className="text-xs font-bold text-brand-muted">
                 GHG inventory report · parts 1–41
               </span>
               <h2 className="text-2xl font-bold text-brand-heading mt-0.5">

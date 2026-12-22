@@ -176,7 +176,7 @@ export const AuditTrailPage: React.FC<AuditTrailPageProps> = ({ onNavigate }) =>
         <button
           type="button"
           onClick={() => onNavigate('dashboard')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-primary hover:text-brand-heading transition-colors"
+          className="inline-flex items-center gap-1.5 min-h-[36px] -ml-2 px-2 rounded-md text-[13px] font-medium text-brand-primary hover:text-brand-heading hover:bg-surface transition-colors"
         >
           <ArrowLeft size={14} />
           Back to Dashboard
@@ -218,21 +218,21 @@ export const AuditTrailPage: React.FC<AuditTrailPageProps> = ({ onNavigate }) =>
       <Card className="p-5 mb-6 bg-surface-raised border border-border shadow-nm-raised">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
           <div>
-            <div className="text-brand-muted uppercase tracking-wider text-[10px] font-bold mb-1">Organisation</div>
+            <div className="text-brand-muted text-[12px] font-bold mb-1">Organisation</div>
             <div className="text-brand-heading font-semibold">{companyName}</div>
           </div>
           <div>
-            <div className="text-brand-muted uppercase tracking-wider text-[10px] font-bold mb-1">Reporting period</div>
+            <div className="text-brand-muted text-[12px] font-bold mb-1">Reporting period</div>
             <div className="text-brand-heading font-semibold">{reportingPeriod}</div>
           </div>
           <div>
-            <div className="text-brand-muted uppercase tracking-wider text-[10px] font-bold mb-1">Rows in register</div>
+            <div className="text-brand-muted text-[12px] font-bold mb-1">Rows in register</div>
             <div className="text-brand-heading font-semibold">
               {rows.length} total · {rows.length - uncalculated.length} calculated
             </div>
           </div>
           <div>
-            <div className="text-brand-muted uppercase tracking-wider text-[10px] font-bold mb-1">Calculation reference</div>
+            <div className="text-brand-muted text-[12px] font-bold mb-1">Calculation reference</div>
             <div className="text-brand-heading font-semibold font-mono">
               {engineStatus.state === 'calculated' && engineStatus.runId
                 ? engineStatus.runId.slice(0, 16)
@@ -268,7 +268,7 @@ export const AuditTrailPage: React.FC<AuditTrailPageProps> = ({ onNavigate }) =>
       {/* Exceptions first: what a verifier would ask about */}
       {(uncalculated.length > 0 || supplied.length > 0) && (
         <Card className="p-4 mb-6 bg-surface-raised border border-border shadow-nm-raised">
-          <h2 className="text-xs font-bold text-brand-heading uppercase tracking-wider mb-2.5 flex items-center gap-2">
+          <h2 className="text-xs font-bold text-brand-heading mb-2.5 flex items-center gap-2">
             <AlertTriangle size={14} className="text-amber-600" />
             Exceptions
           </h2>
@@ -311,7 +311,7 @@ export const AuditTrailPage: React.FC<AuditTrailPageProps> = ({ onNavigate }) =>
       {/* The register */}
       <Card className="bg-surface-raised border border-border shadow-nm-raised overflow-hidden mb-6">
         <div className="px-5 py-3.5 border-b border-border bg-surface-sunken flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 className="text-xs font-bold text-brand-heading uppercase tracking-wider">
+          <h2 className="text-xs font-bold text-brand-heading">
             Activity register — {visible.length} of {rows.length} rows
           </h2>
           <div className="flex items-center gap-2 w-full sm:w-auto">

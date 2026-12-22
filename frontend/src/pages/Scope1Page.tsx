@@ -24,12 +24,14 @@ import {
   Sprout
 } from 'lucide-react';
 import { EngineStatusBar } from '../components/ui/EngineStatusBar';
+import { useBottomBar } from '../components/layout/useBottomBar';
 
 export interface Scope1PageProps {
   onNavigate: (page: string) => void;
 }
 
 export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
+  const bottomBarRef = useBottomBar<HTMLDivElement>();
   const {
     scope1Entries,
     summary,
@@ -185,7 +187,7 @@ export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
         <div className="lg:col-span-8 flex flex-col gap-6">
           {/* Header */}
           <div>
-            <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-scope-1 block">
+            <span className="text-[12px] font-bold text-scope-1 block">
               Scope 1
             </span>
             <h1 className="text-[32px] font-bold text-brand-heading tracking-tight mt-0.5">
@@ -392,9 +394,9 @@ export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
         </div>
 
         {/* Right Column: Scoped to Scope 1 (Cols 9 to 12) */}
-        <div className="lg:col-span-4 space-y-6">
+        <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-[88px] lg:max-h-[calc(100vh-88px-var(--bottombar-h,0px)-16px)] lg:overflow-y-auto">
           <Card elevation="raised" className="p-6">
-            <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-brand-muted">
+            <span className="text-[12px] font-bold text-brand-muted">
               Scope 1 breakdown
             </span>
             <div className="flex items-baseline gap-2 mt-1 mb-2">
@@ -464,10 +466,10 @@ export const Scope1Page: React.FC<Scope1PageProps> = ({ onNavigate }) => {
       </div>
 
       {/* Sticky Bottom Bar */}
-      <div className="fixed bottom-0 left-0 right-0 sm:h-16 py-2 sm:py-0 bg-surface-raised/95 backdrop-blur-md border-t border-border shadow-nm-raised-sm z-30 flex items-center">
+      <div ref={bottomBarRef} className="fixed bottom-0 left-0 right-0 sm:h-16 py-2 sm:py-0 bg-surface-raised border-t border-border z-bottombar flex items-center">
         <div className="max-w-[1440px] mx-auto w-full px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="hidden sm:inline text-xs font-bold uppercase tracking-wider text-brand-muted">
+            <span className="hidden sm:inline text-xs font-bold text-brand-muted">
               Scope 1 Subtotal:
             </span>
             <div className="flex items-baseline gap-1">

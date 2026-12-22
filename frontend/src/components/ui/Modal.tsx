@@ -40,7 +40,7 @@ export const Modal: React.FC<ModalProps> = ({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-modal flex items-center justify-center p-4">
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -56,7 +56,7 @@ export const Modal: React.FC<ModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
-            className={`relative z-10 w-full ${size === 'wide' ? 'max-w-6xl' : 'max-w-lg'}`}
+            className={`relative z-raised w-full ${size === 'wide' ? 'max-w-6xl' : 'max-w-lg'}`}
           >
             <Card elevation="raised-lg" className="rounded-xl border-border p-6 shadow-nm-raised-lg">
               {/* Header */}

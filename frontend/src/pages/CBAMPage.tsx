@@ -101,12 +101,12 @@ export const CBAMPage: React.FC<{ onNavigate: (page: string) => void }> = ({ onN
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-28">
       <GoodsDatalist data={data} />
-      <button type="button" onClick={() => onNavigate('scope-hub')} className="inline-flex items-center gap-1.5 text-[13px] text-brand-muted hover:text-brand-heading mb-3">
+      <button type="button" onClick={() => onNavigate('scope-hub')} className="inline-flex items-center gap-1.5 min-h-[36px] -ml-2 px-2 rounded-md text-[13px] text-brand-muted hover:text-brand-heading hover:bg-surface mb-2">
         <ArrowLeft size={14} /> Back
       </button>
       <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
         <div className="min-w-0">
-          <span className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-brand-link flex items-center gap-1.5">
+          <span className="text-[11.5px] font-bold text-brand-link flex items-center gap-1.5">
             <Globe size={13} /> EU Carbon Border Adjustment Mechanism · definitive period
           </span>
           <h1 className="text-[26px] sm:text-[30px] font-bold text-brand-heading tracking-tight">CBAM calculator</h1>

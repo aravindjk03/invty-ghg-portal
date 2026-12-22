@@ -278,7 +278,7 @@ export const ProductCarbonPage: React.FC<ProductCarbonPageProps> = () => {
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
         <div>
-          <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-brand-link block">
+          <span className="text-[12px] font-bold text-brand-link block">
             Product lifecycle · ISO 14067 &amp; GHG Protocol Product Standard
           </span>
           <h1 className="mt-1.5 text-[28px] font-bold text-brand-heading tracking-tight flex items-center gap-2.5">

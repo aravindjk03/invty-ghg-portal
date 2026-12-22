@@ -65,20 +65,27 @@ export const PlanBanner: React.FC = () => {
     setDismissed(key);
   };
   const name = (p: string) => (p === 'trial' ? 'Premium trial' : p === 'pilot' ? 'pilot' : 'Premium plan');
-  const message = due
-    ? `Your ${name(plan)} ends in ${daysLeft} day${daysLeft === 1 ? '' : 's'}. After that you keep all your data on the Free plan; Scope 3 and Methods become read-only and CBAM, the Excel workbook and the audit trail need Premium.`
-    : `Your ${name(lastEnded!.plan)} has ended and you are on the Free plan. All your data is kept and still counts in your totals and reports.`;
+  // Short headline for phones; the full terms follow on wider screens.
+  const headline = due
+    ? `Your ${name(plan)} ends in ${daysLeft} day${daysLeft === 1 ? '' : 's'}.`
+    : `Your ${name(lastEnded!.plan)} has ended and you are on the Free plan.`;
+  const detail = due
+    ? 'After that you keep all your data on the Free plan; Scope 3 and Methods become read-only and CBAM, the Excel workbook and the audit trail need Premium.'
+    : 'All your data is kept and still counts in your totals and reports.';
 
   return (
-    <div role="status" data-testid="plan-banner" className="print:hidden border-b border-[#F0D9A0] bg-[#FFFDF7]">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center gap-2 text-[12.5px] text-brand-body">
-        <Clock size={14} className="text-[#8A5A00] shrink-0" />
-        <span className="flex-1 min-w-[200px]">{message}</span>
-        <button type="button" className="font-semibold text-brand-primary hover:underline" onClick={() => askUpgrade()}>
+    <div role="status" data-testid="plan-banner" className="print:hidden border-b border-amber-200 bg-amber-50">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-1.5 flex items-center gap-3 text-[13px] text-brand-body">
+        <Clock size={14} className="text-amber-800 shrink-0" />
+        <span className="flex-1 min-w-0">
+          <span className="font-medium text-brand-heading">{headline}</span>
+          <span className="hidden md:inline"> {detail}</span>
+        </span>
+        <button type="button" className="shrink-0 h-8 px-2 rounded-md font-semibold text-blue-700 hover:bg-blue-50 whitespace-nowrap" onClick={() => askUpgrade()}>
           Keep Premium
         </button>
-        <button type="button" aria-label="Dismiss" className="p-1 text-brand-muted hover:text-brand-heading" onClick={dismiss}>
-          <X size={14} />
+        <button type="button" aria-label="Dismiss" className="shrink-0 w-8 h-8 rounded-md flex items-center justify-center text-brand-muted hover:text-brand-heading hover:bg-amber-100" onClick={dismiss}>
+          <X size={15} />
         </button>
       </div>
     </div>

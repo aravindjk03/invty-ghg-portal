@@ -15,12 +15,14 @@ import { ghgService } from '../services/ghgService';
 import { formatIndianNumber } from '../engine/unitConverter';
 import { calculateIntensity } from '../engine/calculator';
 import { Sliders, TrendingDown, Download, CheckCircle, ArrowRight } from 'lucide-react';
+import { useBottomBar } from '../components/layout/useBottomBar';
 
 export interface DashboardPageProps {
   onNavigate: (page: string) => void;
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
+  const bottomBarRef = useBottomBar<HTMLDivElement>();
   const {
     companyName,
     reportingPeriod,
@@ -246,9 +248,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       {/* ROW 2: Two Cards (8 Cols / 4 Cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Left: Stacked Scope Split & Legend */}
-        <Card className="lg:col-span-8 flex flex-col justify-between p-6">
-          <div>
-            <div className="flex items-center justify-between mb-2">
+        <Card className="lg:col-span-8 flex flex-col p-6">
+          <div className="flex-1 flex flex-col">
+            <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
               <div>
                 <h3 className="text-lg font-bold text-brand-heading">Emissions by scope</h3>
                 <p className="text-xs text-brand-muted mt-0.5">
@@ -258,7 +260,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
               <Badge variant="verified">Grid and contract figures both shown</Badge>
             </div>
 
-            <div className="my-6">
+            <div className="flex-1 flex items-center my-4">
               <StackedScopeBar
                 scope1={summary.scope1}
                 scope2={summary.scope2Location}
@@ -267,7 +269,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-4 pt-4 border-t border-border">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-border">
             <div className="p-3 bg-surface rounded-lg border border-border">
               <span className="text-xs font-bold text-scope-1 block">Scope 1 Direct</span>
               <span className="text-lg font-mono font-bold text-brand-heading">
@@ -529,7 +531,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       </Card>
 
       {/* Sticky Bottom Bar */}
-      <div className="fixed bottom-0 left-0 right-0 py-2.5 bg-surface-raised/95 backdrop-blur-md border-t border-border shadow-nm-raised-sm z-30 flex items-center">
+      <div ref={bottomBarRef} className="fixed bottom-0 left-0 right-0 py-2.5 bg-surface-raised border-t border-border z-bottombar flex items-center">
         <div className="max-w-[1440px] mx-auto w-full px-4 sm:px-6 flex items-center justify-between gap-3">
           {/* The format picker was `hidden md:flex` while the export button
               still read `downloadFormat`, so below 768px the format was stuck

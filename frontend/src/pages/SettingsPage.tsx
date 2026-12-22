@@ -152,7 +152,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
         <button
           type="button"
           onClick={() => onNavigate('scope-hub')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-primary hover:text-brand-heading transition-colors"
+          className="inline-flex items-center gap-1.5 min-h-[36px] -ml-2 px-2 rounded-md text-[13px] font-medium text-brand-primary hover:text-brand-heading hover:bg-surface transition-colors"
         >
           <ArrowLeft size={14} />
           Back to Hub

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useGHG } from '../../context/GHGContext';
@@ -16,7 +16,6 @@ import {
   Link2,
   BarChart3,
   FileText,
-  CheckCircle2,
   BookOpen,
   LogIn,
   LogOut,
@@ -27,258 +26,149 @@ import {
   Globe,
   Sprout,
   History,
+  ChevronDown,
 } from 'lucide-react';
 
-// ─── Types ──────────────────────────────────────────────────────────────────────
+// ─── Navigation: four groups instead of eleven equal tabs ───────────────────────
+// Eleven tabs plus the account controls did not fit a laptop header: the right
+// side was pushed off the screen. Grouping keeps every page one click from the
+// menu and leaves the header row narrower than any desktop viewport.
 
 interface NavItem {
   icon: LucideIcon;
   label: string;
   page: string;
-  gradient: string;
-  activeTextClass: string;
-  activeIconStyle: React.CSSProperties;
+  note: string;
 }
 
-// ─── Nav items ──────────────────────────────────────────────────────────────────
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
 
-const NAV_ITEMS: NavItem[] = [
+const NAV_GROUPS: NavGroup[] = [
   {
-    icon: Home,
-    label: 'Hub',
-    page: 'scope-hub',
-    gradient: 'linear-gradient(135deg,rgba(59,130,246,0.18),rgba(99,102,241,0.18))',
-    activeTextClass: 'text-blue-700',
-    activeIconStyle: { color: '#1d4ed8' },
+    label: 'Inventory',
+    items: [
+      { icon: Home, label: 'Hub', page: 'scope-hub', note: 'Totals, coverage and uploads' },
+      { icon: Flame, label: 'Scope 1', page: 'scope-1', note: 'Fuel, process and refrigerant' },
+      { icon: Zap, label: 'Scope 2', page: 'scope-2', note: 'Electricity, steam, heat' },
+      { icon: Link2, label: 'Scope 3', page: 'scope-3', note: 'The 15 value-chain categories' },
+      { icon: Sprout, label: 'Methods', page: 'methods', note: 'IPCC equation methods' },
+    ],
   },
   {
-    icon: Package,
-    label: 'Product Carbon',
-    page: 'product-carbon',
-    gradient: 'linear-gradient(135deg,rgba(13,148,136,0.18),rgba(20,184,166,0.18))',
-    activeTextClass: 'text-teal-700',
-    activeIconStyle: { color: '#0f766e' },
+    label: 'Products',
+    items: [
+      { icon: Package, label: 'Product carbon', page: 'product-carbon', note: 'Footprint of one product (ISO 14067)' },
+      { icon: Globe, label: 'CBAM', page: 'cbam', note: 'Embedded emissions for EU exports' },
+    ],
   },
   {
-    icon: Globe,
-    label: 'CBAM',
-    page: 'cbam',
-    gradient: 'linear-gradient(135deg,rgba(37,99,235,0.16),rgba(14,165,233,0.16))',
-    activeTextClass: 'text-sky-700',
-    activeIconStyle: { color: '#0369a1' },
+    label: 'Outputs',
+    items: [
+      { icon: BarChart3, label: 'Dashboard', page: 'dashboard', note: 'Charts and exports' },
+      { icon: FileText, label: 'Report', page: 'report', note: 'The inventory report' },
+      { icon: History, label: 'Record', page: 'audit-trail', note: 'Every calculation, for verifiers' },
+    ],
   },
   {
-    icon: Flame,
-    label: 'Scope 1',
-    page: 'scope-1',
-    gradient: 'linear-gradient(135deg,rgba(239,68,68,0.18),rgba(234,88,12,0.18))',
-    activeTextClass: 'text-red-600',
-    activeIconStyle: { color: '#dc2626' },
-  },
-  {
-    icon: Sprout,
-    label: 'Methods',
-    page: 'methods',
-    gradient: 'linear-gradient(135deg,rgba(132,204,22,0.18),rgba(22,163,74,0.18))',
-    activeTextClass: 'text-lime-700',
-    activeIconStyle: { color: '#4d7c0f' },
-  },
-  {
-    icon: Zap,
-    label: 'Scope 2',
-    page: 'scope-2',
-    gradient: 'linear-gradient(135deg,rgba(202,138,4,0.18),rgba(250,204,21,0.18))',
-    activeTextClass: 'text-yellow-600',
-    activeIconStyle: { color: '#ca8a04' },
-  },
-  {
-    icon: Link2,
-    label: 'Scope 3',
-    page: 'scope-3',
-    gradient: 'linear-gradient(135deg,rgba(22,163,74,0.18),rgba(16,185,129,0.18))',
-    activeTextClass: 'text-emerald-600',
-    activeIconStyle: { color: '#16a34a' },
-  },
-  {
-    icon: BarChart3,
-    label: 'Dashboard',
-    page: 'dashboard',
-    gradient: 'linear-gradient(135deg,rgba(147,51,234,0.18),rgba(139,92,246,0.18))',
-    activeTextClass: 'text-purple-600',
-    activeIconStyle: { color: '#9333ea' },
-  },
-  {
-    icon: FileText,
-    label: 'Report',
-    page: 'report',
-    gradient: 'linear-gradient(135deg,rgba(2,132,199,0.18),rgba(6,182,212,0.18))',
-    activeTextClass: 'text-sky-600',
-    activeIconStyle: { color: '#0284c7' },
-  },
-  {
-    icon: BookOpen,
     label: 'Factors',
-    page: 'factor-library',
-    gradient: 'linear-gradient(135deg,rgba(13,148,136,0.18),rgba(14,116,144,0.18))',
-    activeTextClass: 'text-cyan-700',
-    activeIconStyle: { color: '#0e7490' },
-  },
-  {
-    icon: History,
-    label: 'Record',
-    page: 'audit-trail',
-    gradient: 'linear-gradient(135deg,rgba(71,85,105,0.18),rgba(100,116,139,0.18))',
-    activeTextClass: 'text-slate-700',
-    activeIconStyle: { color: '#334155' },
+    items: [
+      { icon: BookOpen, label: 'Factors', page: 'factor-library', note: 'Published factor library' },
+    ],
   },
 ];
 
-// ─── Framer-motion animation variants ────────────────────────────────────────────
+// ─── Desktop menu bar ────────────────────────────────────────────────────────────
 
-const frontVariants = {
-  initial: { rotateX: 0, opacity: 1 },
-  hover: {
-    rotateX: -90,
-    opacity: 0,
-    transition: { type: 'spring', stiffness: 100, damping: 20, duration: 0.5 },
-  },
-};
-
-const backVariants = {
-  initial: { rotateX: 90, opacity: 0 },
-  hover: {
-    rotateX: 0,
-    opacity: 1,
-    transition: { type: 'spring', stiffness: 100, damping: 20, duration: 0.5 },
-  },
-};
-
-const navBgGlow = {
-  initial: { opacity: 0 },
-  hover: {
-    opacity: 1,
-    transition: { duration: 0.45, ease: [0.4, 0, 0.2, 1] as [number,number,number,number] },
-  },
-};
-
-// ─── Single animated nav pill ────────────────────────────────────────────────────
-
-interface NavPillProps {
-  item: NavItem;
-  isActive: boolean;
-  onNavigate: (page: string) => void;
-}
-
-function NavPill({ item, isActive, onNavigate }: NavPillProps) {
-  const Icon = item.icon;
-
-  return (
-    <li className="relative list-none">
-      <motion.div
-        className="relative rounded-xl"
-        style={{ perspective: '600px' }}
-        whileHover="hover"
-        initial="initial"
-      >
-        {/* Coloured glow behind the pill (active = always visible, else on hover) */}
-        <motion.div
-          className="absolute inset-0 rounded-xl pointer-events-none"
-          style={{ background: item.gradient, zIndex: 0 }}
-          animate={isActive ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.85 }}
-          whileHover={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.25, ease: 'easeOut' }}
-        />
-
-        <button
-          type="button"
-          onClick={() => onNavigate(item.page)}
-          title={item.label}
-          aria-label={item.label}
-          className="relative z-10 block focus-visible:outline-2 focus-visible:outline-blue-600 rounded-xl overflow-hidden"
-          style={{ WebkitTapHighlightColor: 'transparent' }}
-        >
-          {/* Front face */}
-          <motion.div
-            className={cn(
-              'flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl',
-              isActive ? item.activeTextClass : 'text-[#64748b]',
-            )}
-            variants={frontVariants}
-            style={{ transformStyle: 'preserve-3d', transformOrigin: 'center bottom' }}
-          >
-            <Icon
-              className="h-[15px] w-[15px] flex-shrink-0"
-              style={isActive ? item.activeIconStyle : undefined}
-            />
-            <span className="hidden min-[1400px]:inline leading-none">{item.label}</span>
-          </motion.div>
-
-          {/* Back face – appears on flip */}
-          <motion.div
-            className={cn(
-              'flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl absolute inset-0',
-              item.activeTextClass,
-            )}
-            variants={backVariants}
-            style={{
-              transformStyle: 'preserve-3d',
-              transformOrigin: 'center top',
-              rotateX: 90,
-            }}
-          >
-            <Icon
-              className="h-[15px] w-[15px] flex-shrink-0"
-              style={item.activeIconStyle}
-            />
-            <span className="hidden min-[1400px]:inline leading-none">{item.label}</span>
-          </motion.div>
-        </button>
-      </motion.div>
-    </li>
-  );
-}
-
-// ─── Desktop animated menu bar ───────────────────────────────────────────────────
-
-interface AnimatedMenuBarProps {
+interface MenuBarProps {
   activePage: string;
   onNavigate: (page: string) => void;
 }
 
-function AnimatedMenuBar({ activePage, onNavigate }: AnimatedMenuBarProps) {
-  return (
-    <motion.nav
-      className="relative flex items-center gap-0.5 px-1.5 py-1.5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] shadow-[0_1px_3px_0_rgb(15_23_42/0.07)]"
-      initial="initial"
-      whileHover="hover"
-      style={{ overflow: 'visible' }}
-    >
-      {/* Subtle rainbow radial glow across the whole nav on hover */}
-      <motion.div
-        className="absolute -inset-3 rounded-3xl pointer-events-none"
-        variants={navBgGlow}
-        style={{
-          background:
-            'radial-gradient(ellipse 80% 80% at 50% 50%, rgba(59,130,246,0.08) 0%, rgba(168,85,247,0.06) 50%, transparent 100%)',
-          zIndex: -1,
-        }}
-      />
+function MenuBar({ activePage, onNavigate }: MenuBarProps) {
+  const [open, setOpen] = useState<string | null>(null);
+  const ref = useRef<HTMLElement>(null);
 
-      <ul className="flex items-center gap-0.5 m-0 p-0">
-        {NAV_ITEMS.map((item) => (
-          <NavPill
-            key={item.page}
-            item={item}
-            isActive={item.page === activePage}
-            onNavigate={onNavigate}
-          />
-        ))}
-      </ul>
-    </motion.nav>
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+
+  const go = (page: string) => { setOpen(null); onNavigate(page); };
+
+  return (
+    <nav ref={ref} aria-label="Main" className="flex items-center gap-0.5">
+      {NAV_GROUPS.map((group) => {
+        const current = group.items.find((i) => i.page === activePage);
+        const single = group.items.length === 1;
+        const isOpen = open === group.label;
+        return (
+          <div key={group.label} className="relative">
+            <button
+              type="button"
+              aria-haspopup={single ? undefined : 'menu'}
+              aria-expanded={single ? undefined : isOpen}
+              aria-current={current ? 'page' : undefined}
+              onClick={() => (single ? go(group.items[0].page) : setOpen(isOpen ? null : group.label))}
+              className={cn(
+                'h-9 px-3 rounded-md flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+                current ? 'text-brand-heading bg-surface' : 'text-brand-muted hover:text-brand-heading hover:bg-surface',
+              )}
+            >
+              <span>{group.label}</span>
+              {current && !single && (
+                <span className="hidden xl:inline text-brand-muted font-normal">· {current.label}</span>
+              )}
+              {!single && <ChevronDown size={14} className={cn('transition-transform', isOpen && 'rotate-180')} />}
+            </button>
+            {current && (
+              <span aria-hidden className="absolute left-3 right-3 -bottom-[13px] h-[2px] bg-blue-600" />
+            )}
+            {isOpen && (
+              <div
+                role="menu"
+                aria-label={group.label}
+                className="absolute left-0 top-[calc(100%+10px)] z-dropdown w-72 rounded-lg border border-border bg-surface-raised shadow-nm-raised-lg p-1.5"
+              >
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = item.page === activePage;
+                  return (
+                    <button
+                      key={item.page}
+                      type="button"
+                      role="menuitem"
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => go(item.page)}
+                      className={cn(
+                        'w-full flex items-start gap-3 rounded-md px-3 py-2.5 text-left transition-colors',
+                        active ? 'bg-blue-50' : 'hover:bg-surface',
+                      )}
+                    >
+                      <Icon size={16} className={cn('mt-0.5 flex-shrink-0', active ? 'text-blue-600' : 'text-brand-muted')} />
+                      <span className="min-w-0">
+                        <span className={cn('block text-[13px] font-semibold', active ? 'text-blue-700' : 'text-brand-heading')}>{item.label}</span>
+                        <span className="block text-[12px] text-brand-muted">{item.note}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </nav>
   );
 }
 
-// ─── Mobile bottom-sheet drawer ──────────────────────────────────────────────────
+// ─── Mobile and tablet drawer ────────────────────────────────────────────────────
 
 interface MobileDrawerProps {
   open: boolean;
@@ -288,52 +178,65 @@ interface MobileDrawerProps {
 }
 
 function MobileDrawer({ open, activePage, onNavigate, onClose }: MobileDrawerProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   return (
     <AnimatePresence>
       {open && (
         <>
           <motion.div
             key="bd"
-            className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[2px]"
+            className="fixed inset-0 top-[64px] z-drawer bg-black/20"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: 0.15 }}
             onClick={onClose}
           />
-          <motion.div
+          <motion.nav
             key="drawer"
-            className="fixed top-[64px] inset-x-0 z-50 bg-white border-b border-[#E2E8F0] shadow-[0_8px_24px_-4px_rgb(15_23_42/0.14)] px-5 py-4"
-            initial={{ opacity: 0, y: -6 }}
+            aria-label="Main"
+            className="fixed top-[64px] inset-x-0 z-drawer max-h-[calc(100dvh-64px)] overflow-y-auto bg-surface-raised border-b border-border shadow-nm-raised-lg px-4 sm:px-6 py-4"
+            initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.15 }}
           >
-            <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 max-w-xl mx-auto">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = item.page === activePage;
-                return (
-                  <button
-                    key={item.page}
-                    type="button"
-                    onClick={() => { onNavigate(item.page); onClose(); }}
-                    className={cn(
-                      'flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl text-[11px] font-semibold transition-all',
-                      isActive ? item.activeTextClass : 'text-[#64748b] hover:bg-[#F1F5F9] hover:text-[#0F172A]',
-                    )}
-                    style={isActive ? { background: item.gradient } : undefined}
-                  >
-                    <Icon
-                      className="h-5 w-5"
-                      style={isActive ? item.activeIconStyle : undefined}
-                    />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+            <div className="max-w-3xl mx-auto grid gap-5 sm:grid-cols-3">
+              {NAV_GROUPS.map((group) => (
+                <section key={group.label}>
+                  <h2 className="text-[12px] font-semibold text-brand-muted mb-1.5 px-2">{group.label}</h2>
+                  <ul className="m-0 p-0 list-none">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = item.page === activePage;
+                      return (
+                        <li key={item.page}>
+                          <button
+                            type="button"
+                            aria-current={isActive ? 'page' : undefined}
+                            onClick={() => { onNavigate(item.page); onClose(); }}
+                            className={cn(
+                              'w-full min-h-[44px] flex items-center gap-3 px-2 rounded-md text-[14px] text-left transition-colors',
+                              isActive ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-brand-heading hover:bg-surface',
+                            )}
+                          >
+                            <Icon size={17} className={isActive ? 'text-blue-600' : 'text-brand-muted'} />
+                            {item.label}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
             </div>
-          </motion.div>
+          </motion.nav>
         </>
       )}
     </AnimatePresence>
@@ -359,165 +262,165 @@ export const TopBar: React.FC<TopBarProps> = ({ currentPage, onNavigate }) => {
   return (
     <>
       {/* ── Main header ────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-40 h-[64px] bg-[#FFFFFF] border-b border-[#E2E8F0] shadow-[0_1px_3px_0_rgb(15_23_42/0.06)] flex items-center">
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center gap-3">
+      <header className="sticky top-0 z-header h-[64px] bg-surface-raised border-b border-border flex items-center print:hidden">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center gap-3 min-w-0">
 
-          {/* ── LOGO ─────────────────────────────────────────── */}
+          {/* ── Logo (unchanged) ─────────────────────────────── */}
           <button
             type="button"
             onClick={() => onNavigate(currentUser ? 'scope-hub' : 'login')}
-            className="flex-shrink-0 flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-blue-600 py-1 pr-2 group"
+            className="flex-shrink-0 flex items-center gap-2.5 rounded-md py-1 pr-2"
           >
             <img
               src={`${import.meta.env.BASE_URL}invty-logo.png`}
               alt="IINVTY Logo"
-              className="w-8 h-8 object-contain transition-transform group-hover:scale-105"
+              className="w-8 h-8 object-contain"
             />
             <div className="flex flex-col text-left">
-              <span className="font-brand font-bold text-[14px] tracking-wider text-[#0F172A] leading-tight">
+              <span className="font-brand font-bold text-[14px] tracking-wider text-brand-heading leading-tight">
                 IINVTY
               </span>
-              <span className="text-[9px] uppercase tracking-widest text-[#94A3B8] font-semibold leading-tight">
+              <span className="text-[10px] text-brand-muted font-medium leading-tight">
                 GHG Portal
               </span>
             </div>
           </button>
 
-          {/* ── Divider ──────────────────────────────────────── */}
-          <div className="hidden lg:block w-px h-7 bg-[#E2E8F0] flex-shrink-0" />
+          {currentUser && <div className="hidden lg:block w-px h-6 bg-border flex-shrink-0" />}
 
-          {/* ── DESKTOP NAV ──────────────────────────────────── */}
-          {currentUser ? (
-            <div className="hidden lg:flex items-center flex-shrink-0">
-              <AnimatedMenuBar activePage={currentPage} onNavigate={onNavigate} />
-            </div>
-          ) : null}
-
-          {/* ── SPACER (pushes right content to edge) ────────── */}
-          <div className="flex-1" />
-
-          {/* ── CONTEXT PILL (centre-ish, desktop only) ──────── */}
+          {/* ── Desktop navigation ───────────────────────────── */}
           {currentUser && (
-            <div className="hidden 2xl:flex items-center gap-1.5 text-[11px] text-[#64748B] bg-[#F1F5F9] px-3 py-1.5 rounded-full border border-[#E2E8F0] max-w-[260px] xl:max-w-[340px] overflow-hidden flex-shrink min-w-0">
-              <span className="font-semibold text-[#0F172A] truncate shrink-0 max-w-[100px]">{companyName}</span>
-              <span className="text-[#CBD5E1] flex-shrink-0">·</span>
-              <span className="truncate flex-shrink min-w-0">{reportingPeriod}</span>
-              <span className="text-[#CBD5E1] flex-shrink-0">·</span>
-              <span className="flex items-center gap-1 flex-shrink-0">
-                <CheckCircle2 size={11} className="text-emerald-500 flex-shrink-0" />
-                <span className="hidden xl:inline truncate">{boundaryApproach}</span>
-              </span>
+            <div className="hidden lg:flex items-center min-w-0">
+              <MenuBar activePage={currentPage} onNavigate={onNavigate} />
             </div>
           )}
 
-          {/* ── PLAN PILL: what this company's plan is, and for how long ── */}
+          <div className="flex-1 min-w-0" />
+
+          {/* ── Workspace (wide screens only) ────────────────── */}
+          {currentUser && (
+            <div
+              className="hidden 2xl:flex items-center gap-1.5 text-[12px] text-brand-muted min-w-0 max-w-[320px]"
+              title={`${companyName} · ${reportingPeriod} · ${boundaryApproach}`}
+            >
+              <span className="font-medium text-brand-heading truncate">{companyName}</span>
+              <span className="text-brand-decorative">/</span>
+              <span className="truncate">{reportingPeriod}</span>
+            </div>
+          )}
+
+          {/* ── Plan ─────────────────────────────────────────── */}
           {currentUser && <PlanPill onNavigate={onNavigate} />}
 
-          {/* ── BROWSER TRIAL BADGE: where this inventory actually lives ── */}
+          {/* ── Browser trial: where this inventory lives ────── */}
           {currentUser && authService.isTrialSession() && (
             <span
-              className="flex items-center text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full mr-1.5 flex-shrink-0 whitespace-nowrap"
+              className="hidden sm:flex items-center text-[12px] font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2 h-7 rounded-md flex-shrink-0 whitespace-nowrap"
               title="Browser trial: no account. Your inventory is stored in this browser only; clearing site data deletes it. Export a backup."
             >
-              <span className="hidden sm:inline">Stored in this browser only</span>
-              <span className="sm:hidden">Browser only</span>
+              Stored in this browser only
             </span>
           )}
 
-          {/* ── RIGHT ACTIONS ─────────────────────────────────── */}
-          <div className="flex items-center gap-1.5 flex-shrink-0">
-
+          {/* ── Right actions: never shrink, never pushed off-screen ── */}
+          <div className="flex items-center gap-1 flex-shrink-0">
             {currentUser ? (
               <>
-                {/* User avatar pill */}
-                <div className="flex items-center gap-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-full pl-1 pr-1 py-1 shadow-[0_1px_2px_0_rgb(15_23_42/0.04)]">
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  className="hidden xl:flex items-center gap-1.5 h-8 px-3 rounded-md border border-border bg-surface-raised text-brand-body text-[13px] font-medium hover:bg-surface transition-colors"
+                >
+                  <Save size={14} />
+                  <span>Save</span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-label="Settings"
+                  title="Settings"
+                  onClick={() => onNavigate('settings')}
+                  className={cn(
+                    'w-9 h-9 rounded-md flex items-center justify-center transition-colors',
+                    currentPage === 'settings' ? 'bg-blue-50 text-blue-700' : 'text-brand-muted hover:text-brand-heading hover:bg-surface',
+                  )}
+                >
+                  <Settings size={16} />
+                </button>
+
+                <button
+                  type="button"
+                  aria-label="Help"
+                  title="Help"
+                  onClick={() => setHelpOpen(true)}
+                  className="w-9 h-9 rounded-md flex items-center justify-center text-brand-muted hover:text-brand-heading hover:bg-surface transition-colors"
+                >
+                  <HelpCircle size={16} />
+                </button>
+
+                {/* Account */}
+                <div className="flex items-center gap-0.5 pl-2 ml-1 border-l border-border">
                   {currentUser.avatarUrl ? (
                     <img
                       src={currentUser.avatarUrl}
                       alt=""
                       referrerPolicy="no-referrer"
-                      className="w-7 h-7 rounded-full object-cover flex-shrink-0"
+                      title={currentUser.name}
+                      className="w-8 h-8 rounded-full object-cover flex-shrink-0"
                     />
                   ) : (
-                    <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-[12px] flex-shrink-0">
+                    <div
+                      title={currentUser.name}
+                      className="w-8 h-8 rounded-full bg-brand-heading text-white flex items-center justify-center font-semibold text-[12px] flex-shrink-0"
+                    >
                       {currentUser.name?.charAt(0).toUpperCase() ?? 'U'}
                     </div>
                   )}
-                  <div className="hidden 2xl:flex flex-col text-left pr-1" title={currentUser.name}>
-                    <span className="text-[12px] font-semibold text-[#0F172A] leading-tight truncate max-w-[90px]">
-                      {currentUser.name}
-                    </span>
-                    <span className="text-[9px] uppercase tracking-wider text-[#94A3B8] font-medium leading-tight">
-                      {currentUser.role.replace(/_/g, ' ')}
-                    </span>
-                  </div>
                   <button
                     type="button"
                     onClick={handleLogout}
+                    aria-label="Sign out"
                     title="Sign out"
-                    className="w-7 h-7 rounded-full flex items-center justify-center text-[#94A3B8] hover:text-red-600 hover:bg-red-50 transition-colors"
+                    className="w-9 h-9 rounded-md flex items-center justify-center text-brand-muted hover:text-red-700 hover:bg-red-50 transition-colors"
                   >
-                    <LogOut size={13} />
+                    <LogOut size={15} />
                   </button>
                 </div>
 
-                {/* Save — hidden on mobile */}
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  className="hidden sm:flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[#E2E8F0] bg-white text-[#334155] text-xs font-medium hover:bg-[#F1F5F9] hover:border-[#CBD5E1] transition-colors shadow-[0_1px_2px_0_rgb(15_23_42/0.04)]"
-                >
-                  <Save size={13} />
-                  <span>Save</span>
-                </button>
-
-                {/* Settings */}
-                <button
-                  type="button"
-                  aria-label="Settings"
-                  onClick={() => onNavigate('settings')}
-                  className={cn(
-                    'w-8 h-8 rounded-lg flex items-center justify-center border transition-colors focus-visible:outline-2 focus-visible:outline-blue-600',
-                    currentPage === 'settings'
-                      ? 'bg-blue-50 text-blue-600 border-blue-200'
-                      : 'text-[#94A3B8] hover:text-[#334155] hover:bg-[#F1F5F9] border-transparent hover:border-[#E2E8F0]',
-                  )}
-                >
-                  <Settings size={15} />
-                </button>
-
-                {/* Mobile hamburger */}
+                {/* Menu below 1024 px */}
                 <button
                   type="button"
                   aria-label="Toggle navigation"
+                  aria-expanded={mobileOpen}
                   onClick={() => setMobileOpen((v) => !v)}
-                  className="lg:hidden w-8 h-8 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] border border-transparent hover:border-[#E2E8F0] transition-colors"
+                  className="lg:hidden w-9 h-9 rounded-md flex items-center justify-center text-brand-heading hover:bg-surface border border-border transition-colors"
                 >
-                  {mobileOpen ? <X size={16} /> : <Menu size={16} />}
+                  {mobileOpen ? <X size={17} /> : <Menu size={17} />}
                 </button>
               </>
-            ) : currentPage === 'login' ? null : (
-              // On the sign-in page itself a "Sign In" button only repeated
-              // the form beneath it.
-              <button
-                type="button"
-                onClick={() => onNavigate('login')}
-                className="flex items-center gap-1.5 h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-blue-600"
-              >
-                <LogIn size={13} />
-                <span>Sign In</span>
-              </button>
+            ) : (
+              <>
+                {currentPage === 'login' ? null : (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('login')}
+                    className="flex items-center gap-1.5 h-9 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold transition-colors"
+                  >
+                    <LogIn size={14} />
+                    <span>Sign in</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Help"
+                  title="Help"
+                  onClick={() => setHelpOpen(true)}
+                  className="w-9 h-9 rounded-md flex items-center justify-center text-brand-muted hover:text-brand-heading hover:bg-surface transition-colors"
+                >
+                  <HelpCircle size={16} />
+                </button>
+              </>
             )}
-
-            {/* Help */}
-            <button
-              type="button"
-              aria-label="Help"
-              onClick={() => setHelpOpen(true)}
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-[#94A3B8] hover:text-[#334155] hover:bg-[#F1F5F9] border border-transparent hover:border-[#E2E8F0] transition-colors focus-visible:outline-2 focus-visible:outline-blue-600"
-            >
-              <HelpCircle size={15} />
-            </button>
           </div>
 
         </div>

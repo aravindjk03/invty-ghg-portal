@@ -24,12 +24,14 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { EngineStatusBar } from '../components/ui/EngineStatusBar';
+import { useBottomBar } from '../components/layout/useBottomBar';
 
 interface Scope2PageProps {
   onNavigate: (page: string) => void;
 }
 
 export const Scope2Page: React.FC<Scope2PageProps> = ({ onNavigate }) => {
+  const bottomBarRef = useBottomBar<HTMLDivElement>();
   const {
     scope2Entries,
     summary,
@@ -63,7 +65,7 @@ export const Scope2Page: React.FC<Scope2PageProps> = ({ onNavigate }) => {
         <button
           type="button"
           onClick={() => onNavigate('scope-hub')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-primary hover:text-brand-heading transition-colors"
+          className="inline-flex items-center gap-1.5 min-h-[36px] -ml-2 px-2 rounded-md text-[13px] font-medium text-brand-primary hover:text-brand-heading hover:bg-surface transition-colors"
         >
           <ArrowLeft size={14} />
           Back to Scope Hub
@@ -92,7 +94,7 @@ export const Scope2Page: React.FC<Scope2PageProps> = ({ onNavigate }) => {
       {/* Mode Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 bg-surface-raised p-3 rounded-xl border border-border">
         <div className="flex items-center gap-3">
-          <span className="text-xs font-semibold text-brand-body uppercase tracking-wider">
+          <span className="text-xs font-semibold text-brand-body">
             How would you like to enter it?
           </span>
           <SegmentedControl
@@ -322,7 +324,7 @@ export const Scope2Page: React.FC<Scope2PageProps> = ({ onNavigate }) => {
       </div>
 
       {/* Sticky Bottom Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur border-t border-border shadow-nm-raised">
+      <div ref={bottomBarRef} className="fixed bottom-0 left-0 right-0 z-bottombar bg-surface-raised border-t border-border">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-6 text-xs">
             <div>

@@ -163,7 +163,7 @@ export const WorkspaceSetup: React.FC = () => {
         <form onSubmit={handleSubmit} className="mt-6 space-y-6">
           {/* 1. Organisation */}
           <div>
-            <label className="flex items-center gap-2 text-xs font-bold text-gray-800 uppercase tracking-wider mb-2">
+            <label className="flex items-center gap-2 text-xs font-bold text-gray-800 mb-2">
               <Building2 size={14} className="text-blue-600" />
               Reporting organisation
             </label>
@@ -183,7 +183,7 @@ export const WorkspaceSetup: React.FC = () => {
           {/* Sector and location */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="setup-sector" className="flex items-center gap-2 text-xs font-bold text-gray-800 uppercase tracking-wider mb-2">
+              <label htmlFor="setup-sector" className="flex items-center gap-2 text-xs font-bold text-gray-800 mb-2">
                 <Factory size={14} className="text-blue-600" />
                 Industry sector
               </label>
@@ -198,7 +198,7 @@ export const WorkspaceSetup: React.FC = () => {
               </select>
             </div>
             <div>
-              <label htmlFor="setup-country" className="flex items-center gap-2 text-xs font-bold text-gray-800 uppercase tracking-wider mb-2">
+              <label htmlFor="setup-country" className="flex items-center gap-2 text-xs font-bold text-gray-800 mb-2">
                 <MapPin size={14} className="text-blue-600" />
                 Country
               </label>
@@ -213,7 +213,7 @@ export const WorkspaceSetup: React.FC = () => {
             </div>
             {country === 'India' && (
               <div className="sm:col-span-2">
-                <label htmlFor="setup-state" className="block text-xs font-bold text-gray-800 uppercase tracking-wider mb-2">State or union territory</label>
+                <label htmlFor="setup-state" className="block text-xs font-bold text-gray-800 mb-2">State or union territory</label>
                 <select
                   id="setup-state"
                   value={stateName}
@@ -232,7 +232,7 @@ export const WorkspaceSetup: React.FC = () => {
 
           {/* 2. Reporting period */}
           <div>
-            <label className="flex items-center gap-2 text-xs font-bold text-gray-800 uppercase tracking-wider mb-2">
+            <label className="flex items-center gap-2 text-xs font-bold text-gray-800 mb-2">
               <CalendarRange size={14} className="text-blue-600" />
               Reporting period
             </label>
@@ -274,7 +274,7 @@ export const WorkspaceSetup: React.FC = () => {
           {/* Who is at the keyboard. Plant staff and ESG reviewers need very
               different amounts of the standard's vocabulary on screen. */}
           <div>
-            <label className="flex items-center gap-2 text-xs font-bold text-gray-800 uppercase tracking-wider mb-2">
+            <label className="flex items-center gap-2 text-xs font-bold text-gray-800 mb-2">
               <UserCog size={14} className="text-blue-600" />
               Your role
             </label>
@@ -306,7 +306,7 @@ export const WorkspaceSetup: React.FC = () => {
 
           {/* 3. Consolidation boundary */}
           <div>
-            <label className="flex items-center gap-2 text-xs font-bold text-gray-800 uppercase tracking-wider mb-2">
+            <label className="flex items-center gap-2 text-xs font-bold text-gray-800 mb-2">
               <Layers size={14} className="text-blue-600" />
               Consolidation approach
             </label>

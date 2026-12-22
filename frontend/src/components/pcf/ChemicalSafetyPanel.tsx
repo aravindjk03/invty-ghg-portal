@@ -153,7 +153,7 @@ export const ChemicalSafetyPanel: React.FC<{ initialQuery?: string }> = ({
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
+              <span className="text-[12px] font-bold text-brand-muted">
                 {result.query}
               </span>
               <p className="text-[14px] font-semibold text-brand-heading">

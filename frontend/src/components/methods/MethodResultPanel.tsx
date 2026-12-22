@@ -75,7 +75,7 @@ export const MethodResultPanel: React.FC<{
     <div className="rounded-lg border border-border bg-surface-raised overflow-hidden">
       <div className="p-4 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
+          <span className="text-[12px] font-bold text-brand-muted">
             Emissions, {result.gwp_set} basis
           </span>
           <div className="flex items-baseline gap-1.5 mt-0.5">

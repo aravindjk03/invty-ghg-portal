@@ -72,7 +72,7 @@ export const TeamCard: React.FC = () => {
       <div className="flex items-center gap-2 mb-4">
         <Users size={18} className="text-brand-primary" />
         <h2 className="text-base font-bold text-brand-heading">Team</h2>
-        {!can('team') && <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#8A5A00] bg-[#FFF3D6] px-2 py-0.5 rounded-full">Premium</span>}
+        {!can('team') && <span className="text-[12px] font-semibold text-[#8A5A00] bg-[#FFF3D6] px-2 py-0.5 rounded-full">Premium</span>}
       </div>
 
       <ul className="divide-y divide-border rounded-xl border border-border bg-surface">

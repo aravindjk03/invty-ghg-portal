@@ -161,7 +161,7 @@ function Figure({
     <div className="flex flex-col gap-1">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-brand-link">{eyebrow}</p>
+          <p className="text-[12px] font-bold text-brand-link">{eyebrow}</p>
           <p className="text-sm text-brand-muted mt-0.5">{caption}</p>
         </div>
         <span className="text-brand-muted flex-shrink-0">{icon}</span>

@@ -282,7 +282,7 @@ export const SpreadsheetImport: React.FC<Props> = ({ scope, category, what, clas
             </div>
 
             <section aria-labelledby="import-columns">
-              <h4 id="import-columns" className="text-xs font-bold uppercase tracking-wider text-brand-muted mb-2">
+              <h4 id="import-columns" className="text-xs font-bold text-brand-muted mb-2">
                 Columns found {wide && <span className="normal-case font-normal">· one column per month ({layout.monthColumns.length} months)</span>}
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">

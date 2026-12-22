@@ -25,7 +25,7 @@ export const PlanUsageCard: React.FC<{ onNavigate: (page: string) => void }> = (
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="p-4 rounded-xl bg-surface border border-border">
-            <p className="text-[11px] uppercase tracking-wider text-brand-muted font-semibold">Current plan</p>
+            <p className="text-[12px] text-brand-muted font-semibold">Current plan</p>
             <p className="text-lg font-bold text-brand-heading mt-1 flex items-center gap-1.5">
               {plan !== 'free' && <Sparkles size={16} className="text-brand-primary" />}
               {planLabel(plan)}
@@ -45,7 +45,7 @@ export const PlanUsageCard: React.FC<{ onNavigate: (page: string) => void }> = (
           </div>
 
           <div className="p-4 rounded-xl bg-surface border border-border">
-            <p className="text-[11px] uppercase tracking-wider text-brand-muted font-semibold">AI product estimates</p>
+            <p className="text-[12px] text-brand-muted font-semibold">AI product estimates</p>
             {ai ? (
               <>
                 <p className="text-lg font-bold text-brand-heading mt-1">{ai.used} of {ai.limit} used</p>
