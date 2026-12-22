@@ -1,14 +1,8 @@
 # Handoff
 
-From: QA/Security (verified) → To: Owner (review PR #33; merge only on explicit OK).
+**From:** QA + Security (pass) → **To:** Owner (merge decision), then DevOps
 
-Done: T1–T11. Evidence: `reviews/2026-12-22-ui-refresh-verification.md`. Follow-ups listed there (zod 4, report sheet-2 spill, static-site headers, slate colours on Product carbon/CBAM).
-
-Read first: `.10x/reviews/2026-12-22-ui-stress-security-audit.md` (findings U1–U11, stress, security).
-Proposed direction: `.10x/specs/2026-12-22-ui-hardening-and-refresh-design.md`.
-
-Owner rules that bind this work: no changes to `ghg_core`, formulas, factors, units, GWP sets,
-rounding, API contracts or saved data formats; no emission maths in the browser; keep sign-in,
-`?page=` links, autosave, backup/restore, exports, print layout, AR5/AR6, calculation record and
-offline engine working; old browser data must still load; logo unchanged; tests not weakened;
-BRSR, CEMS and Supplier Portal stay parked; merge only on the owner's explicit OK.
+- What changed: Settings is now a left-menu page with 7 sections (Organisation, Reporting, Team, Plan & usage, Data & backup, Account, Danger zone). Frontend only; see decisions/sde/settings-redesign.md.
+- Evidence: reviews/2026-12-22-settings-qa-report.md, reviews/2026-12-22-settings-security-review.md.
+- After merge: confirm the Render static-site deploy is live; open `?page=settings#plan` once.
+- Owner rules still apply: no engine/formula/factor/API changes without approval; merge only on explicit OK; reset `main-nc1t21` after merge.

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId } from 'react';
 import { Card } from './Card';
 import { X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -23,6 +23,7 @@ export const Modal: React.FC<ModalProps> = ({
   footer,
   size = 'default',
 }) => {
+  const titleId = useId();
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -57,12 +58,15 @@ export const Modal: React.FC<ModalProps> = ({
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
             className={`relative z-raised w-full ${size === 'wide' ? 'max-w-6xl' : 'max-w-lg'}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
           >
             <Card elevation="raised-lg" className="rounded-xl border-border p-6 shadow-nm-raised-lg">
               {/* Header */}
               <div className="flex items-start justify-between pb-4 border-b border-border">
                 <div>
-                  <h3 className="text-lg font-bold text-brand-heading">{title}</h3>
+                  <h3 id={titleId} className="text-lg font-bold text-brand-heading">{title}</h3>
                   {description && <p className="text-xs text-brand-muted mt-1">{description}</p>}
                 </div>
                 <button

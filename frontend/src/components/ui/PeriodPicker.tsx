@@ -11,7 +11,7 @@ import React from 'react';
 import { CalendarRange } from 'lucide-react';
 import { ReportingPeriod, periodLabel, periodSpan } from '../../report/reportingPeriod';
 
-const LENGTHS: Array<{ months: number; label: string }> = [
+export const PERIOD_LENGTHS: Array<{ months: number; label: string }> = [
   { months: 12, label: 'Full year' },
   { months: 6, label: 'Half year' },
   { months: 3, label: 'Quarter' },
@@ -50,7 +50,7 @@ export const PeriodPicker: React.FC<{
           aria-label="Length of the reporting period"
           className="h-7 rounded border border-border bg-surface px-2 text-[11px] text-brand-body"
         >
-          {LENGTHS.map((option) => (
+          {PERIOD_LENGTHS.map((option) => (
             <option key={option.months} value={option.months}>{option.label}</option>
           ))}
         </select>

@@ -6,3 +6,4 @@ Python FastAPI AI service; Python `ghg_core` calculation engine (also run offlin
 [DISCOVERED] Monorepo, deploys from `main` on merge.
 
 Active features: `ui-hardening-and-refresh`.
+Active features: `settings-redesign`.

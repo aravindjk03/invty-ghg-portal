@@ -1,27 +1,37 @@
 /** Settings, Team: members, roles and invitation links (Premium; admins act). */
 import React, { useCallback, useEffect, useState } from 'react';
-import { Users, Copy, Trash2 } from 'lucide-react';
-import { Card } from '../ui/Card';
+import { Copy, Trash2, Link2, Sparkles, LogOut } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { usePlan } from '../../context/PlanContext';
 import { useGHG } from '../../context/GHGContext';
 import { appUrl, Invitation, Member, orgService, OrgRole } from '../../services/orgService';
+import { ConfirmDialog, SectionHeader, SettingsPanel, SettingsRow, fieldClass } from './SettingsKit';
 
 const ROLE_TEXT: Record<OrgRole, string> = {
-  admin: 'Admin: everything, including company details, team and pilot codes',
-  analyst: 'Analyst: enters and edits the inventory',
-  reviewer: 'Reviewer: views the inventory, cannot change it',
+  admin: 'Everything, including company details, team and pilot codes.',
+  analyst: 'Enters and edits the inventory.',
+  reviewer: 'Views the inventory; cannot change it.',
 };
 
-export const TeamCard: React.FC = () => {
+const ROLE_LABEL: Record<OrgRole, string> = { admin: 'Admin', analyst: 'Analyst', reviewer: 'Reviewer' };
+
+function initials(name: string): string {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || '?';
+}
+
+export const TeamSection: React.FC<{ headingId: string }> = ({ headingId }) => {
   const { role, can, askUpgrade, browserOnly } = usePlan();
   const { currentUser, addToast } = useGHG();
   const [members, setMembers] = useState<Member[]>([]);
   const [invites, setInvites] = useState<Invitation[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [newRole, setNewRole] = useState<OrgRole>('analyst');
   const [email, setEmail] = useState('');
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [removing, setRemoving] = useState<Member | null>(null);
+  const [busy, setBusy] = useState(false);
   const isAdmin = role === 'admin';
 
   const load = useCallback(async () => {
@@ -32,32 +42,33 @@ export const TeamCard: React.FC = () => {
       setInvites(res.invitations);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The team could not be loaded.');
+    } finally {
+      setLoaded(true);
     }
   }, [browserOnly]);
 
   useEffect(() => { void load(); }, [load]);
 
+  const header = (
+    <SectionHeader
+      id={headingId}
+      title="Team"
+      description="Colleagues work on one shared inventory. Roles decide who can change what."
+    />
+  );
+
   if (browserOnly) {
     return (
-      <Card className="p-6 bg-surface-raised border border-border shadow-nm-raised">
-        <div className="flex items-center gap-2 mb-2"><Users size={18} className="text-brand-primary" /><h2 className="text-base font-bold text-brand-heading">Team</h2></div>
-        <p className="text-[13px] text-brand-body">Colleagues work on one shared inventory with a company account on the IINVTY server. The browser trial is for one person.</p>
-      </Card>
+      <div className="space-y-6">
+        {header}
+        <SettingsPanel data-testid="team-card">
+          <div className="py-5 text-[14px] text-brand-body leading-relaxed">
+            The browser trial is for one person. Colleagues work together with a company account on the IINVTY server.
+          </div>
+        </SettingsPanel>
+      </div>
     );
   }
-
-  const invite = async () => {
-    if (!can('team')) { askUpgrade('team'); return; }
-    setError(null);
-    try {
-      const res = await orgService.invite(newRole, email.trim() || undefined);
-      setLink(`${appUrl()}/?page=join&invite=${encodeURIComponent(res.invitation.token)}`);
-      setEmail('');
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'The invitation could not be created.');
-    }
-  };
 
   const act = async (fn: () => Promise<unknown>, done: string): Promise<boolean> => {
     setError(null);
@@ -67,93 +78,162 @@ export const TeamCard: React.FC = () => {
     }
   };
 
-  return (
-    <Card className="p-6 bg-surface-raised border border-border shadow-nm-raised" data-testid="team-card">
-      <div className="flex items-center gap-2 mb-4">
-        <Users size={18} className="text-brand-primary" />
-        <h2 className="text-base font-bold text-brand-heading">Team</h2>
-        {!can('team') && <span className="text-[12px] font-semibold text-[#8A5A00] bg-[#FFF3D6] px-2 py-0.5 rounded-full">Premium</span>}
-      </div>
+  const invite = async () => {
+    if (!can('team')) { askUpgrade('team'); return; }
+    setError(null);
+    setCreating(true);
+    try {
+      const res = await orgService.invite(newRole, email.trim() || undefined);
+      setLink(`${appUrl()}/?page=join&invite=${encodeURIComponent(res.invitation.token)}`);
+      setEmail('');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The invitation could not be created.');
+    } finally {
+      setCreating(false);
+    }
+  };
 
-      <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
-        {members.map((m) => (
-          <li key={m.userId} className="flex flex-wrap items-center gap-2 px-3 py-2.5">
-            <div className="flex-1 min-w-[180px]">
-              <p className="text-[13px] font-semibold text-brand-heading">{m.name}{m.userId === currentUser?.id ? ' (you)' : ''}</p>
-              <p className="text-[11px] text-brand-muted">{m.email ?? 'Phone sign-in'}</p>
-            </div>
-            {isAdmin && m.userId !== currentUser?.id ? (
-              <select
-                aria-label={`Role for ${m.name}`}
-                value={m.role}
-                onChange={(e) => act(() => orgService.setRole(m.userId, e.target.value as OrgRole), 'Role changed')}
-                className="h-8 px-2 rounded-lg border border-border bg-surface text-[12px]"
-              >
-                <option value="admin">Admin</option>
-                <option value="analyst">Analyst</option>
-                <option value="reviewer">Reviewer</option>
-              </select>
-            ) : (
-              <span className="text-[11.5px] font-semibold text-brand-body capitalize">{m.role}</span>
-            )}
-            {(isAdmin || m.userId === currentUser?.id) && members.length > 1 && (
-              <button
-                type="button"
-                className="p-1.5 text-brand-muted hover:text-red-600"
-                aria-label={m.userId === currentUser?.id ? 'Leave the company' : `Remove ${m.name}`}
-                onClick={() => {
-                  const self = m.userId === currentUser?.id;
-                  if (!window.confirm(self ? 'Leave this company? You will start again on your own, on the Free plan.' : `Remove ${m.name} from the company?`)) return;
-                  void act(() => orgService.removeMember(m.userId), self ? 'You left the company' : 'Member removed')
-                    .then((ok) => { if (ok && self) window.location.reload(); });
-                }}
-              >
-                <Trash2 size={14} />
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+  const removingSelf = removing?.userId === currentUser?.id;
+  const confirmRemove = async () => {
+    if (!removing) return;
+    setBusy(true);
+    const ok = await act(() => orgService.removeMember(removing.userId), removingSelf ? 'You left the company' : 'Member removed');
+    setBusy(false);
+    setRemoving(null);
+    if (ok && removingSelf) window.location.reload();
+  };
+
+  return (
+    <div className="space-y-6">
+      {header}
+
+      <SettingsPanel
+        data-testid="team-card"
+        title="Members"
+        description={loaded ? `${members.length} ${members.length === 1 ? 'person' : 'people'} in your company.` : 'Loading…'}
+        aside={!can('team') ? (
+          <span className="inline-flex items-center gap-1 text-[12px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+            <Sparkles size={12} /> Premium
+          </span>
+        ) : undefined}
+      >
+        <ul className="-mx-5 sm:-mx-6 divide-y divide-border">
+          {members.map((m) => {
+            const self = m.userId === currentUser?.id;
+            return (
+              <li key={m.userId} className="flex flex-wrap items-center gap-3 px-5 sm:px-6 py-3 hover:bg-surface/60 transition-colors">
+                <div className="w-9 h-9 rounded-full bg-surface-sunken text-brand-heading flex items-center justify-center text-[13px] font-semibold flex-shrink-0" aria-hidden>
+                  {initials(m.name)}
+                </div>
+                <div className="flex-1 min-w-[160px]">
+                  <p className="text-[14px] font-medium text-brand-heading">
+                    {m.name}{self && <span className="ml-1.5 text-[12px] font-normal text-brand-muted">(you)</span>}
+                  </p>
+                  <p className="text-[13px] text-brand-muted truncate">{m.email ?? 'Phone sign-in'}</p>
+                </div>
+                {isAdmin && !self ? (
+                  <select
+                    aria-label={`Role for ${m.name}`}
+                    value={m.role}
+                    onChange={(e) => act(() => orgService.setRole(m.userId, e.target.value as OrgRole), 'Role changed')}
+                    className={`${fieldClass} !w-auto !h-9 text-[13px]`}
+                  >
+                    <option value="admin">Admin</option>
+                    <option value="analyst">Analyst</option>
+                    <option value="reviewer">Reviewer</option>
+                  </select>
+                ) : (
+                  <span className="text-[12px] font-medium text-brand-body bg-surface border border-border rounded-md px-2 py-1">{ROLE_LABEL[m.role]}</span>
+                )}
+                {(isAdmin || self) && members.length > 1 && (
+                  <button
+                    type="button"
+                    className="w-9 h-9 rounded-md flex items-center justify-center text-brand-muted hover:text-red-700 hover:bg-red-50 transition-colors"
+                    aria-label={self ? 'Leave the company' : `Remove ${m.name}`}
+                    title={self ? 'Leave the company' : `Remove ${m.name}`}
+                    onClick={() => setRemoving(m)}
+                  >
+                    {self ? <LogOut size={15} /> : <Trash2 size={15} />}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {error && <p role="alert" className="py-3 text-[13px] text-status-danger">{error}</p>}
+      </SettingsPanel>
 
       {isAdmin && (
-        <div className="mt-4">
-          <h3 className="text-xs font-bold text-brand-heading mb-2">Invite a colleague</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_auto] gap-2">
+        <SettingsPanel
+          title="Invite a colleague"
+          description="Create a link and send it yourself; IINVTY does not email it yet. A link works once and expires after 7 days."
+        >
+          <SettingsRow label="Email" htmlFor="invite-email" description="Optional. Limits the link to that address.">
             <input
-              type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-              placeholder="Their work email (optional: limits the link to that address)"
-              className="h-10 px-3 rounded-lg border border-border bg-surface text-sm"
+              id="invite-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@company.com"
+              className={fieldClass}
             />
-            <select value={newRole} onChange={(e) => setNewRole(e.target.value as OrgRole)} className="h-10 px-2 rounded-lg border border-border bg-surface text-sm" aria-label="Role">
-              <option value="analyst">Analyst</option>
-              <option value="reviewer">Reviewer</option>
-              <option value="admin">Admin</option>
-            </select>
-            <Button size="sm" onClick={invite}>Create invitation link</Button>
-          </div>
-          <p className="text-[11px] text-brand-muted mt-1.5">{ROLE_TEXT[newRole]}. Links work once and expire after 7 days. Send it yourself: IINVTY does not email it yet.</p>
-          {link && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 p-3 rounded-lg border border-blue-200 bg-blue-50/60">
-              <code className="flex-1 min-w-0 break-all text-[11.5px]" data-testid="invite-link">{link}</code>
-              <Button size="sm" variant="secondary" leftIcon={<Copy size={13} />}
-                onClick={() => { void navigator.clipboard?.writeText(link); addToast('success', 'Invitation link copied'); }}>
-                Copy
+          </SettingsRow>
+          <SettingsRow label="Role" htmlFor="invite-role" description={ROLE_TEXT[newRole]}>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <select id="invite-role" value={newRole} onChange={(e) => setNewRole(e.target.value as OrgRole)} className={fieldClass}>
+                <option value="analyst">Analyst</option>
+                <option value="reviewer">Reviewer</option>
+                <option value="admin">Admin</option>
+              </select>
+              <Button onClick={invite} disabled={creating} leftIcon={<Link2 size={15} />} className="sm:flex-shrink-0">
+                {creating ? 'Creating…' : 'Create link'}
               </Button>
+            </div>
+          </SettingsRow>
+          {link && (
+            <div className="py-4">
+              <div className="flex flex-wrap items-center gap-2 p-3 rounded-md border border-blue-200 bg-blue-50/60">
+                <code className="flex-1 min-w-0 break-all text-[12.5px] text-brand-heading" data-testid="invite-link">{link}</code>
+                <Button size="sm" variant="secondary" leftIcon={<Copy size={13} />}
+                  onClick={() => { void navigator.clipboard?.writeText(link); addToast('success', 'Invitation link copied'); }}>
+                  Copy
+                </Button>
+              </div>
             </div>
           )}
           {invites.length > 0 && (
-            <ul className="mt-3 text-[12px] text-brand-body">
-              {invites.map((i) => (
-                <li key={i.id} className="flex items-center justify-between gap-2 py-1">
-                  <span>{i.email ?? 'Anyone with the link'} · {i.role} · expires {new Date(i.expiresAt).toLocaleDateString()}</span>
-                  <button type="button" className="text-red-600 text-[11.5px] hover:underline" onClick={() => act(() => orgService.revokeInvite(i.id), 'Invitation withdrawn')}>Withdraw</button>
-                </li>
-              ))}
-            </ul>
+            <SettingsRow label="Open invitations" stacked>
+              <ul className="rounded-md border border-border divide-y divide-border">
+                {invites.map((i) => (
+                  <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-[13px]">
+                    <span className="text-brand-body">
+                      <span className="font-medium text-brand-heading">{i.email ?? 'Anyone with the link'}</span>
+                      <span className="text-brand-muted"> · {ROLE_LABEL[i.role]} · expires {new Date(i.expiresAt).toLocaleDateString()}</span>
+                    </span>
+                    <Button size="sm" variant="ghost" className="!text-red-700 hover:!bg-red-50"
+                      onClick={() => act(() => orgService.revokeInvite(i.id), 'Invitation withdrawn')}>
+                      Withdraw
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </SettingsRow>
           )}
-        </div>
+        </SettingsPanel>
       )}
-      {error && <p role="alert" className="text-[12px] text-status-danger mt-3">{error}</p>}
-    </Card>
+
+      <ConfirmDialog
+        open={removing !== null}
+        title={removingSelf ? 'Leave this company?' : `Remove ${removing?.name ?? ''}?`}
+        body={removingSelf
+          ? 'You will start again on your own, on the Free plan. The company inventory stays with the company.'
+          : `${removing?.name ?? 'They'} will lose access to the company inventory. You can invite them again later.`}
+        confirmLabel={removingSelf ? 'Leave company' : 'Remove member'}
+        busy={busy}
+        onConfirm={() => { void confirmRemove(); }}
+        onClose={() => setRemoving(null)}
+      />
+    </div>
   );
 };

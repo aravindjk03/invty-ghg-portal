@@ -4,3 +4,5 @@
 rotating sessions. Token stored in localStorage. Secrets only in git-ignored .env and Render env.
 Open items: papaparse and zod advisories (frontend); static-site headers unverified; key rotation pending (owner).
 Active features: `ui-hardening-and-refresh`.
+
+- `settings-redesign` (2026-12-22): see settings-redesign.md
