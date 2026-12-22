@@ -1,19 +1,17 @@
 # Status
 
-**Feature:** `ui-hardening-and-refresh`
-**Phase:** 5 — Verified; awaiting owner review and merge OK
+**Feature:** `settings-redesign`
+**Phase:** 4 — Implementation
 **Updated:** 2026-12-22
 
 | Phase | State |
 |---|---|
-| Discovery | Complete — see decisions/*/_index.md [DISCOVERED] |
-| Audit (UI, code, stress, security) | Complete — reviews/2026-12-22-ui-stress-security-audit.md |
-| 0 Brainstorming | Approved: Engineering ledger |
+| 0 Brainstorming | Approved: option A, sidebar settings (spec 2026-12-22-settings-redesign-design.md) |
 | 1 Strategy | Complete |
-| 2 Design | Complete — ADR-001 |
-| 3 Planning | Complete — T1–T11 |
-| 4 Implementation | Complete — decisions/sde/ui-hardening-and-refresh.md |
-| 5 Verification (QA, security, devops, SRE) | Complete — reviews/2026-12-22-ui-refresh-verification.md |
-| 6 Merge | Waiting for the owner's OK on PR #33 |
+| 2 Design | Complete — ADR-002 |
+| 3 Planning | Complete — S1–S9 |
+| 4 Implementation | In progress |
+
+Previous feature `ui-hardening-and-refresh`: delivered (PR #33 merged 2026-12-22).
 
 Blockers: none.

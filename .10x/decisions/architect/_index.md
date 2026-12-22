@@ -8,3 +8,4 @@ Per-page fixed bottom action bars in Scope1/2/3 and Dashboard pages.
 [DISCOVERED] No z-index scale: six raw values used in 25 places.
 
 Active features: `ui-hardening-and-refresh`.
+Active features: `settings-redesign`.
