@@ -9,3 +9,5 @@ Per-page fixed bottom action bars in Scope1/2/3 and Dashboard pages.
 
 Active features: `ui-hardening-and-refresh`.
 Active features: `settings-redesign`.
+
+- `import-assistant` (2026-12-22): see import-assistant.md

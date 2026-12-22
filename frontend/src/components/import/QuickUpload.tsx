@@ -2,13 +2,17 @@
  * "Upload your data": drop one or more Excel or CSV files and the readings are
  * added to the right scope and section, with no columns or sections to choose.
  *
- * The files are read in this browser; nothing is sent anywhere. Lines that are
- * clear enough are added straight away and can be undone in one click. A line
- * that cannot be placed asks one question. Emissions are calculated by the
- * engine afterwards, exactly as for rows typed by hand.
+ * The files are read in this browser by fixed rules. Only when a sheet cannot be
+ * read, or a fuel name matches nothing, are that sheet's first rows and those
+ * names sent to the import assistant on the IINVTY server, which answers with
+ * column positions and catalogue sources only (never a number), using the
+ * server's own key: nobody uploading needs one. Lines that are clear enough are
+ * added straight away and can be undone in one click. A line that cannot be
+ * placed asks one question. Emissions are calculated by the engine afterwards,
+ * exactly as for rows typed by hand.
  */
 import React, { useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ChevronDown, FileSpreadsheet, Undo2, Upload, X } from 'lucide-react';
+import { CheckCircle2, ChevronDown, FileSpreadsheet, Sparkles, Undo2, Upload, X } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { useGHG } from '../../context/GHGContext';
@@ -18,8 +22,11 @@ import { unitsFor } from '../../data/factorCatalogue';
 import type { Scope } from '../../import/buildLines';
 import { dayKey } from '../../import/dates';
 import {
-  allCandidates, analyseUploads, AutoLine, AutoResult, entriesByScope, reassess, UploadedFile,
+  allCandidates, analyseUploads, AutoLine, AutoResult, entriesByScope, helpRequestFor, reassess, UploadedFile,
 } from '../../import/autoImport';
+import { layoutSignature } from '../../import/detect';
+import { rememberLayout } from '../../import/layoutMemory';
+import { askImportAssist, assistAvailable, UNAVAILABLE_TEXT } from '../../services/importAssist';
 import { ACCEPTED_FILES, readWorkbook, WorkbookError } from '../../import/readWorkbook';
 import { fetchToday } from '../../import/serverTime';
 
@@ -34,7 +41,19 @@ interface Outcome {
   addedLines: AutoLine[];
   failedFiles: string[];
   todayFromServer: boolean;
+  /** What the import assistant did: lines it read or named, or why it could not help. */
+  assist?: { lines: number } | { note: string };
 }
+
+/** Marks a line the import assistant read or named. */
+const AiBadge: React.FC<{ line: AutoLine }> = ({ line }) => (line.ai ? (
+  <span
+    className="inline-flex items-center gap-0.5 mr-1 px-1.5 py-px rounded border border-blue-200 bg-blue-50 text-[10px] font-semibold text-blue-800 align-middle"
+    title={line.ai === 'source' ? 'The AI recognised what this is. Check it.' : 'The AI found the columns on this sheet. Check it.'}
+  >
+    <Sparkles size={10} aria-hidden /> AI
+  </span>
+) : null);
 
 const nameOf = (key?: string) => CATALOGUE_SOURCES.find((source) => source.activity_key === key)?.display_name ?? '';
 
@@ -47,7 +66,7 @@ export const QuickUpload: React.FC<{ className?: string }> = ({ className = '' }
   const { can } = usePlan();
   const withScope3 = can('scope3');
   const inputRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<false | 'reading' | 'ai'>(false);
   const [dragging, setDragging] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>();
 
@@ -73,7 +92,7 @@ export const QuickUpload: React.FC<{ className?: string }> = ({ className = '' }
   const upload = async (list: FileList | File[]) => {
     const files = [...list];
     if (files.length === 0) return;
-    setBusy(true);
+    setBusy('reading');
     try {
       const [today, ...read] = await Promise.all([
         fetchToday(),
@@ -87,15 +106,38 @@ export const QuickUpload: React.FC<{ className?: string }> = ({ className = '' }
       ]);
       const opened = read.filter((file): file is UploadedFile => 'sheets' in file);
       const failedFiles = read.filter((file) => 'error' in file).map((file) => `${file.name}: ${(file as { error: string }).error}`);
-      const result = analyseUploads(opened, {
+      const options = {
         today: today.date,
         period,
         withScope3,
         existing: [...scope1Entries, ...scope2Entries, ...scope3Entries],
-      });
+      };
+      let result = analyseUploads(opened, options);
+
+      // Only what the rules could not read goes to the import assistant.
+      let assist: Outcome['assist'];
+      const request = helpRequestFor(opened, result, withScope3);
+      if (request) {
+        if (assistAvailable()) {
+          setBusy('ai');
+          const answer = await askImportAssist(request);
+          if ('help' in answer) {
+            result = analyseUploads(opened, { ...options, help: answer.help });
+            // Remember the columns it found, so the same sheet next time needs no AI.
+            result.sheets.forEach((sheet) => {
+              if (sheet.aiLayout) rememberLayout(layoutSignature(sheet.aiLayout.headers), sheet.aiLayout.mapping);
+            });
+            assist = { lines: result.lines.filter((line) => line.ai && line.include && line.scope).length };
+          } else {
+            assist = { note: UNAVAILABLE_TEXT[answer.unavailable] };
+          }
+        } else {
+          assist = { note: UNAVAILABLE_TEXT['no-account'] };
+        }
+      }
       const ready = result.lines.filter((line) => line.include && line.scope);
       const added = add(ready);
-      setOutcome({ result, added, addedLines: ready, failedFiles, todayFromServer: today.fromServer });
+      setOutcome({ result, added, addedLines: ready, failedFiles, todayFromServer: today.fromServer, assist });
       addToast(added.length > 0 ? 'success' : 'warning',
         added.length > 0 ? `Added ${added.length} row${added.length === 1 ? '' : 's'} from your upload` : 'Nothing could be added from that upload');
     } finally {
@@ -186,19 +228,27 @@ export const QuickUpload: React.FC<{ className?: string }> = ({ className = '' }
           <p className="text-xs text-brand-muted mt-0.5">
             Drop your Excel or CSV files here — diesel logs, electricity bills, meter readings, gas, refrigerant
             {withScope3 ? ', travel, purchases' : ''}. Dates, quantities and units are found for you and each reading
-            goes to the right scope. Files stay on this computer.
+            goes to the right scope. Files are read on this computer.
+          </p>
+          <p className="text-[11px] text-brand-muted mt-1 flex items-start gap-1">
+            <Sparkles size={12} className="mt-px flex-shrink-0 text-blue-700" aria-hidden />
+            <span>
+              If part of a sheet is unclear, its first 25 rows and the names not recognised are sent through the
+              IINVTY server to an AI service (Google Gemini or Anthropic Claude) to recognise the columns and fuels. The
+              AI never calculates anything, and no key or setup is needed.
+            </span>
           </p>
         </div>
         <label className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-brand-primary text-white text-sm font-semibold rounded-md cursor-pointer hover:bg-blue-700 transition-colors flex-shrink-0 ${busy ? 'opacity-70 pointer-events-none' : ''}`}>
           <Upload size={16} />
-          <span>{busy ? 'Reading…' : 'Upload files'}</span>
+          <span>{busy === 'ai' ? 'AI is reading…' : busy ? 'Reading…' : 'Upload files'}</span>
           <input
             ref={inputRef}
             type="file"
             multiple
             accept={ACCEPTED_FILES}
             className="sr-only"
-            disabled={busy}
+            disabled={Boolean(busy)}
             onChange={(event) => { if (event.target.files) void upload(event.target.files); }}
           />
         </label>
@@ -222,6 +272,15 @@ export const QuickUpload: React.FC<{ className?: string }> = ({ className = '' }
                   </li>
                 ))}
               </ul>
+              {outcome.assist && 'lines' in outcome.assist && outcome.assist.lines > 0 && (
+                <p className="mt-2 flex items-center gap-1 text-blue-800">
+                  <Sparkles size={12} aria-hidden />
+                  AI read {outcome.assist.lines} line{outcome.assist.lines === 1 ? '' : 's'} the standard rules could not. They are marked AI below; check them.
+                </p>
+              )}
+              {outcome.assist && 'note' in outcome.assist && (
+                <p className="mt-2 text-brand-muted">{outcome.assist.note}</p>
+              )}
               {!outcome.todayFromServer && (
                 <p className="mt-2 text-amber-800">The server could not be reached, so this computer&rsquo;s date was used to refuse future-dated lines.</p>
               )}
@@ -242,6 +301,7 @@ export const QuickUpload: React.FC<{ className?: string }> = ({ className = '' }
               <ul className="mt-2 space-y-1 text-amber-950">
                 {view.guessed.slice(0, 50).map((line) => (
                   <li key={line.id}>
+                    <AiBadge line={line} />
                     {when(line)} · {line.facility} · “{line.sourceText || line.ctx.sheetName || line.ctx.fileName}” →{' '}
                     <strong>{nameOf(line.sourceKey)}</strong>, {line.quantity.toLocaleString('en-IN')} {line.unit}. {line.message}
                   </li>
@@ -262,6 +322,7 @@ export const QuickUpload: React.FC<{ className?: string }> = ({ className = '' }
                   return (
                     <div key={line.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                       <div className="sm:col-span-4 text-brand-body">
+                        <AiBadge line={line} />
                         {when(line)} · {line.facility} · “{line.sourceText || '—'}” · {line.quantity.toLocaleString('en-IN')} {line.unitText}
                         <span className="block text-brand-muted">{line.ctx.fileName}{line.ctx.sheetName ? ` › ${line.ctx.sheetName}` : ''}, row {line.rows[0]}</span>
                       </div>
