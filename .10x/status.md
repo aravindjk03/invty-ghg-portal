@@ -1,7 +1,7 @@
 # Status
 
-**Feature:** `settings-redesign`
-**Phase:** 6 — Delivery (PR open, awaiting owner's merge OK)
+**Feature:** `import-assistant` (previous: `settings-redesign`, delivered PR #34)
+**Phase:** 4 — Implementation (phases 0–3 done, ADR-003)
 **Updated:** 2026-12-22
 
 | Phase | State |
