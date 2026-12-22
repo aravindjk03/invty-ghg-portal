@@ -15,3 +15,12 @@
 
 ## Tech debt
 - The browser and the service each hold their own copy of the limits (25/30/60/5). They are documented in both places.
+
+## Follow-up: built-in detection without AI (2026-12-22)
+A stress test of 100 register lines found the rules putting confident wrong guesses on lines, so the AI never saw them. Examples: "Pet coke kiln" went to PET plastic, "Flight" to rental car, "R-22" to R-32 (placed from the sheet name), "Boiler coal" to diesel, and "Aluminium" to a Scope 1 process line. Fixed in `matchSource.ts`:
+- A line whose own words fit a source better, but with a different unit, goes to that source and asks for the unit (flight km → passenger-km).
+- A line naming something the catalogue knows but does not offer here (R-22, rooftop solar) waits for the person and is never placed from the sheet name.
+- Equipment words (boiler, DG, kiln…) count half, below the fuel name. "pet coke" now means petcoke. Added LSHS/HFO, bus, JCB, international and incineration hints.
+- Usual choices when two sources tie: Indian domestic coal; purchased steel, aluminium, paper and cement; mixed landfill; economy flights.
+- `detect.ts` reads a column of "1200 ltr" cells as quantity and unit, and keeps reference codes ("A-1") out of the name column, so such sheets are read without AI.
+- `detection.test.ts` pins 77 register lines to their source, or to "waits for you".

@@ -22,8 +22,8 @@ const local: UploadedFile = {
   sheets: [{
     name: 'Boiler',
     rows: [['Month', 'Particulars', 'Value', 'Remarks'],
-      ['Apr-25', 'Furnace consumption of LSHS', 120, 'kl'],
-      ['May-25', 'Furnace consumption of LSHS', 110, 'kl']],
+      ['Apr-25', 'Thermic heater stock T-9', 120, 'kl'],
+      ['May-25', 'Thermic heater stock T-9', 110, 'kl']],
   }],
 };
 
@@ -33,7 +33,7 @@ describe('import assistant: what is asked', () => {
     const request = helpRequestFor(files, analyseUploads(files, options), true);
     expect(request?.sheets.map((sheet) => sheet.id)).toEqual(['0:0', '1:0']);
     expect(request?.sheets[0].rows[1]).toEqual(['A-1', 'HSD', '1200 ltr']);
-    expect(request?.sheets[1].labels).toEqual(['Furnace consumption of LSHS']);
+    expect(request?.sheets[1].labels).toEqual(['Thermic heater stock T-9']);
     expect(request?.candidates.some((c) => c.key === 'fuel.furnace_oil')).toBe(true);
   });
 
@@ -72,7 +72,7 @@ describe('import assistant: using the answer', () => {
 
   it('places a recognised name as a best guess to check', () => {
     const help: UploadHelp = new Map([['0:0', {
-      columns: {}, labels: { 'Furnace consumption of LSHS': 'fuel.furnace_oil' },
+      columns: {}, labels: { 'Thermic heater stock T-9': 'fuel.furnace_oil' },
     }]]);
     const result = analyseUploads([local], { ...options, help });
     result.lines.forEach((line) => {
@@ -84,7 +84,7 @@ describe('import assistant: using the answer', () => {
   });
 
   it('ignores a source this page does not know', () => {
-    const help: UploadHelp = new Map([['0:0', { columns: {}, labels: { 'Furnace consumption of LSHS': 'fuel.made_up' } }]]);
+    const help: UploadHelp = new Map([['0:0', { columns: {}, labels: { 'Thermic heater stock T-9': 'fuel.made_up' } }]]);
     const result = analyseUploads([local], { ...options, help });
     expect(result.lines.every((line) => !line.sourceKey && !line.ai)).toBe(true);
   });
