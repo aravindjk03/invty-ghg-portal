@@ -20,6 +20,7 @@ import {
   Filter, 
   Calculator, Check } from 'lucide-react';
 import { EngineStatusBar } from '../components/ui/EngineStatusBar';
+import { useBottomBar } from '../components/layout/useBottomBar';
 
 interface Scope3PageProps {
   onNavigate: (page: string) => void;
@@ -53,6 +54,7 @@ export const ALL_15_CATEGORIES: Scope3CategoryDefinition[] = [
 ];
 
 export const Scope3Page: React.FC<Scope3PageProps> = ({ onNavigate }) => {
+  const bottomBarRef = useBottomBar<HTMLDivElement>();
   const {
     scope1Entries,
     scope3Entries,
@@ -103,7 +105,7 @@ export const Scope3Page: React.FC<Scope3PageProps> = ({ onNavigate }) => {
         <button
           type="button"
           onClick={() => onNavigate('scope-hub')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-primary hover:text-brand-heading transition-colors"
+          className="inline-flex items-center gap-1.5 min-h-[36px] -ml-2 px-2 rounded-md text-[13px] font-medium text-brand-primary hover:text-brand-heading hover:bg-surface transition-colors"
         >
           <ArrowLeft size={14} />
           Back to Scope Hub
@@ -174,15 +176,16 @@ export const Scope3Page: React.FC<Scope3PageProps> = ({ onNavigate }) => {
               <Tooltip
                 key={cat.num}
                 content={`Cat ${cat.num}: ${cat.name} ${isAuto ? '(Auto-Derived FERA)' : hasEntries ? `(${entries.length} Entries Active)` : '(Click to Screen & Add)'}`}
+                className="block w-full"
               >
                 <button
                   type="button"
                   onClick={() => setSelectedCategoryFilter(isSelected ? null : cat.id)}
-                  className={`h-10 rounded-md flex flex-col items-center justify-center border text-xs cursor-pointer transition-all hover:scale-105 select-none ${borderClass}`}
+                  className={`w-full h-11 rounded-md flex flex-col items-center justify-center border text-xs cursor-pointer transition-colors select-none ${borderClass}`}
                 >
                   <span className="font-mono text-xs font-bold leading-none">{cat.num}</span>
-                  <span className="text-[9px] uppercase tracking-tighter opacity-80 mt-0.5">
-                    {isAuto ? 'AUTO' : hasEntries ? `${entries.length} DATA` : 'SCREEN'}
+                  <span className="text-[11px] opacity-80 mt-0.5">
+                    {isAuto ? 'Auto' : hasEntries ? `${entries.length} rows` : 'Screen'}
                   </span>
                 </button>
               </Tooltip>
@@ -455,7 +458,7 @@ export const Scope3Page: React.FC<Scope3PageProps> = ({ onNavigate }) => {
                   entries.length > 0 ? (
                     <Badge variant="primary">{entries.length} {entries.length === 1 ? 'item' : 'items'}</Badge>
                   ) : (
-                    <span className="text-[11px] text-brand-muted">0 entries</span>
+                    <span className="text-[12px] text-brand-muted whitespace-nowrap">No rows</span>
                   )
                 }
                 defaultOpen={isSingleFiltered || (cat.defaultIncluded && !cat.auto)}
@@ -511,7 +514,7 @@ export const Scope3Page: React.FC<Scope3PageProps> = ({ onNavigate }) => {
       </div>
 
       {/* Sticky Bottom Summary Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur border-t border-border shadow-nm-raised">
+      <div ref={bottomBarRef} className="fixed bottom-0 left-0 right-0 z-bottombar bg-surface-raised border-t border-border">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-6 text-xs">
             <div>

@@ -55,7 +55,7 @@ function ToastPortal() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">
+    <div className="fixed bottom-[calc(var(--bottombar-h,0px)+16px)] right-4 left-4 sm:left-auto items-end z-toast flex flex-col gap-2 pointer-events-none">
       <AnimatePresence>
         {toasts.map((t) => (
           <motion.div

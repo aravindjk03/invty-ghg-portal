@@ -4,3 +4,4 @@
 portal and ops console are static sites created outside the blueprint. Auto-deploy on `main`.
 [DISCOVERED] GitHub Actions cannot run (account billing lock); checks are run locally before each push.
 [DISCOVERED] Frontend has no lint script.
+Active features: `ui-hardening-and-refresh`.

@@ -190,7 +190,7 @@ const UserDrawer: React.FC<{ id: string; can: Capabilities; onClose: () => void;
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
+    <div className="fixed inset-0 z-drawer flex justify-end bg-black/30" onClick={onClose}>
       <div className="w-full max-w-xl h-full overflow-y-auto bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Account details">
         <div className="flex items-start justify-between gap-3 mb-4">
           <div>

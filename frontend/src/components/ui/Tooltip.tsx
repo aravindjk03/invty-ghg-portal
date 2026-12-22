@@ -36,8 +36,8 @@ export const Tooltip: React.FC<TooltipProps> = ({
         <div
           role="tooltip"
           className={clsx(
-            'absolute z-40 px-3 py-1.5 rounded-md bg-surface-raised border border-border shadow-nm-raised-sm',
-            'text-xs text-brand-body font-normal whitespace-nowrap pointer-events-none',
+            'absolute z-tooltip px-3 py-1.5 rounded-md bg-surface-raised border border-border shadow-nm-raised-lg',
+            'text-xs text-brand-body font-normal w-max max-w-[min(18rem,calc(100vw-2rem))] whitespace-normal pointer-events-none',
             'animate-in fade-in duration-150',
             positionClasses
           )}

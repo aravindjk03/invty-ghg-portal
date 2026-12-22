@@ -63,13 +63,13 @@ export const KPITile: React.FC<KPITileProps> = ({
     <Card className="flex flex-col justify-between h-full p-5 relative overflow-hidden">
       {/* Header with Tooltip */}
       <div className="flex items-center justify-between gap-2 mb-3">
-        <span className="text-[12px] font-bold uppercase tracking-[0.06em] text-brand-muted truncate">
+        <span className="text-[12px] font-bold text-brand-muted truncate">
           {label}
         </span>
         {tooltipText && (
           <div className="group relative cursor-pointer text-brand-decorative hover:text-brand-muted">
             <HelpCircle size={15} />
-            <div className="absolute right-0 bottom-full mb-2 hidden group-hover:block z-30 w-60 p-2.5 bg-surface-raised border border-border shadow-nm-raised-sm rounded-md text-xs text-brand-body leading-relaxed">
+            <div className="absolute right-0 bottom-full mb-2 hidden group-hover:block z-tooltip w-60 p-2.5 bg-surface-raised border border-border shadow-nm-raised-sm rounded-md text-xs text-brand-body leading-relaxed">
               {tooltipText}
             </div>
           </div>

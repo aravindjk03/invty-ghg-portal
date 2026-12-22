@@ -1137,7 +1137,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
             <div className="w-full my-4 space-y-2.5">
               <div className="flex items-center gap-3 w-full my-3">
                 <div className="w-full h-px bg-gray-200"></div>
-                <span className="text-xs text-gray-400 uppercase tracking-wider font-semibold whitespace-nowrap">
+                <span className="text-xs text-gray-400 font-semibold whitespace-nowrap">
                   or continue with
                 </span>
                 <div className="w-full h-px bg-gray-200"></div>
@@ -1220,7 +1220,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
           Where it cannot, this says so and offers the one route that works,
           rather than claiming a message is on its way. */}
       {forgotOpen && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-modal flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-gray-200 p-6 max-w-sm w-full" role="dialog" aria-modal="true" aria-labelledby="forgot-title">
             <h3 id="forgot-title" className="text-base font-bold text-gray-900 mb-1">Reset your password</h3>
             {resetByEmail ? (
@@ -1278,7 +1278,7 @@ export default function LoginPage({ onNavigate }: LoginPageProps) {
 
       {/* ── CHOOSE A NEW PASSWORD (from a reset email) ─────────── */}
       {resetToken && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-modal flex items-center justify-center p-4">
           <form onSubmit={submitReset} className="bg-white rounded-2xl shadow-xl border border-gray-200 p-6 max-w-sm w-full space-y-3" role="dialog" aria-modal="true" aria-labelledby="reset-title">
             <h3 id="reset-title" className="text-base font-bold text-gray-900">Choose a new password</h3>
             <p className="text-xs text-gray-600 leading-relaxed">

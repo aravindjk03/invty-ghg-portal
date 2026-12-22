@@ -31,7 +31,7 @@ export function Table<T>({
   return (
     <div className={twMerge('w-full overflow-x-auto rounded-lg border border-border bg-surface-raised', className)}>
       <table className="w-full text-left border-collapse">
-        <thead className="sticky top-0 bg-surface border-b border-border z-10">
+        <thead className="sticky top-0 bg-surface border-b border-border z-sticky">
           <tr>
             {columns.map((col, idx) => (
               <th

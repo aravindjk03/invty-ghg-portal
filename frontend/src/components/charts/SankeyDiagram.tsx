@@ -81,7 +81,7 @@ export const SankeyDiagram: React.FC<SankeyDiagramProps> = ({ rows }) => {
       ) : (
         <div className="w-full min-h-[440px] flex flex-col justify-center relative overflow-x-auto select-none pt-2">
           {/* Column Stages Indicator */}
-          <div className="grid grid-cols-4 text-xs font-semibold uppercase tracking-wider text-brand-muted text-center pb-2 border-b border-border">
+          <div className="grid grid-cols-4 text-xs font-semibold text-brand-muted text-center pb-2 border-b border-border">
             <span className="text-left pl-2">Activities (Primary Data)</span>
             <span>GHG Categories</span>
             <span>Scopes</span>
@@ -147,12 +147,15 @@ export const SankeyDiagram: React.FC<SankeyDiagramProps> = ({ rows }) => {
                     x="20"
                     y={y1 + 16}
                     fontSize="11"
-                    fontFamily="Inter"
+                    fontFamily="inherit"
                     fill="var(--text-body)"
                     fontWeight="500"
                     className="pointer-events-none"
                   >
-                    {row.activity.length > 22 ? row.activity.slice(0, 20) + '…' : row.activity}
+                    {/* Keep both ends: "Grid electricity — location" and
+                        "Grid electricity — market" used to cut to the same text. */}
+                    {row.activity.length > 24 ? `${row.activity.slice(0, 12)}…${row.activity.slice(-10)}` : row.activity}
+                    <title>{row.activity}</title>
                   </text>
 
                   {/* Category Node (Col 2) */}

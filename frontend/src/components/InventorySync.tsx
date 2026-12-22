@@ -127,9 +127,9 @@ export const InventorySync: React.FC<{ userId: string; orgId: string; role: stri
 
   if (status === 'conflict') {
     return (
-      <div role="alert" className="print:hidden fixed bottom-4 left-4 right-4 sm:right-auto sm:max-w-md z-50 rounded-xl border border-[#F0D9A0] bg-[#FFFDF7] shadow-lg p-4">
+      <div role="alert" className="print:hidden fixed bottom-[calc(var(--bottombar-h,0px)+16px)] left-4 right-4 sm:right-auto sm:max-w-md z-toast rounded-lg border border-amber-200 bg-amber-50 shadow-nm-raised-lg p-4">
         <div className="flex gap-2 items-start">
-          <AlertTriangle size={18} className="text-[#8A5A00] shrink-0 mt-0.5" />
+          <AlertTriangle size={18} className="text-amber-800 shrink-0 mt-0.5" />
           <div className="text-[13px] text-brand-body">
             <strong>A newer version was saved{conflictBy ? ` by ${conflictBy}` : ' by a colleague'}.</strong>{' '}
             Your changes in this browser have not been saved to the company yet.
@@ -155,7 +155,7 @@ export const InventorySync: React.FC<{ userId: string; orgId: string; role: stri
   if (!shown) return null;
   return (
     <div aria-live="polite" data-testid="sync-status"
-      className="print:hidden fixed bottom-3 left-3 z-40 flex items-center gap-1.5 rounded-pill border border-border bg-surface/95 px-3 py-1 text-[11.5px] text-brand-muted shadow-sm max-w-[calc(100vw-24px)]">
+      className="print:hidden fixed bottom-[calc(var(--bottombar-h,0px)+12px)] left-3 z-toast flex items-center gap-1.5 rounded-md border border-border bg-surface-raised px-2.5 py-1 text-[12px] text-brand-muted shadow-nm-raised-lg max-w-[calc(100vw-24px)]">
       {shown.icon}<span>{shown.text}</span>
     </div>
   );

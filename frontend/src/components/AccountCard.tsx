@@ -260,7 +260,7 @@ export const AccountCard: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowDelete(true)}
-            className="text-xs text-red-600 hover:text-red-700 font-semibold inline-flex items-center gap-1.5"
+            className="min-h-[36px] -ml-2 px-2 rounded-md text-[13px] text-red-700 hover:bg-red-50 font-semibold inline-flex items-center gap-1.5"
           >
             <Trash2 size={13} /> Delete my account
           </button>

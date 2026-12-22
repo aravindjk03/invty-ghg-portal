@@ -255,7 +255,7 @@ export const ShowcasePage: React.FC = () => {
           />
           <Card className="flex items-center justify-between p-5">
             <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-brand-muted">
+              <span className="text-xs font-semibold text-brand-muted">
                 Scope 1 Completion
               </span>
               <h4 className="text-xl font-bold text-brand-heading mt-1">6 of 12 entries</h4>

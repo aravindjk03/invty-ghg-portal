@@ -268,7 +268,7 @@ const ProcessCard: React.FC<{
 };
 
 const AddLink: React.FC<{ onClick: () => void }> = ({ onClick }) => (
-  <button type="button" className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-brand-link hover:underline"
+  <button type="button" className="inline-flex items-center gap-1 h-8 px-2 rounded-md text-[13px] font-semibold text-brand-link hover:bg-blue-50"
     onClick={(e) => { e.preventDefault(); onClick(); }}>
     <Plus size={13} /> Add
   </button>

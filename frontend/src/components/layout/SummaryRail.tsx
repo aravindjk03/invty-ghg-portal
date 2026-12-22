@@ -112,7 +112,7 @@ export const SummaryRail: React.FC<SummaryRailProps> = ({
     >
       {/* 1. Header & Large Total */}
       <div aria-live="polite" className="flex flex-col">
-        <span className="text-xs font-bold uppercase tracking-[0.08em] text-brand-muted">
+        <span className="text-xs font-bold text-brand-muted">
           {scopedTo === 'scope-1' ? 'SCOPE 1 SUBTOTAL' : 'TOTAL EMISSIONS'}
         </span>
         <div className="flex items-baseline gap-2 mt-1">
@@ -192,7 +192,7 @@ export const SummaryRail: React.FC<SummaryRailProps> = ({
           {summary.dataQualityGrade}
         </div>
         <div className="flex flex-col">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
+          <span className="text-[12px] font-bold text-brand-muted">
             DATA QUALITY GRADE
           </span>
           <span className="text-xs text-brand-body font-medium mt-0.5">
@@ -203,7 +203,7 @@ export const SummaryRail: React.FC<SummaryRailProps> = ({
 
       {/* 4. Coverage */}
       <div className="flex flex-col gap-1 text-xs">
-        <span className="font-bold uppercase tracking-wider text-brand-muted text-[11px]">
+        <span className="font-bold text-brand-muted text-[12px]">
           COVERAGE
         </span>
         <div className="flex items-center gap-1.5 text-brand-body font-medium">

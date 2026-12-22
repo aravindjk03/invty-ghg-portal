@@ -94,7 +94,7 @@ export const EngineStatusBar: React.FC = () => {
             key={option}
             type="button"
             onClick={() => setGwpSet(option)}
-            className={`rounded px-2 py-0.5 text-[11px] font-semibold border ${
+            className={`rounded-md h-8 min-w-[40px] px-2.5 text-[12px] font-semibold border ${
               gwpSet === option
                 ? 'border-brand-link bg-brand-link/10 text-brand-link'
                 : 'border-border bg-surface text-brand-muted'

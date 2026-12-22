@@ -32,7 +32,7 @@ export const StackedScopeBar: React.FC<StackedScopeBarProps> = ({ scope1, scope2
             content={({ active, payload }) => {
               if (active && payload && payload.length) {
                 return (
-                  <div className="bg-surface-raised border border-border shadow-nm-raised-sm rounded-md p-3 text-xs flex flex-col gap-1 z-30">
+                  <div className="bg-surface-raised border border-border shadow-nm-raised-sm rounded-md p-3 text-xs flex flex-col gap-1 z-tooltip">
                     {payload.map((entry: any, index: number) => (
                       <div key={`item-${index}`} className="flex items-center justify-between gap-4">
                         <span className="font-semibold" style={{ color: entry.color }}>

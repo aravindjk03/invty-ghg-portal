@@ -38,14 +38,14 @@ export const Accordion: React.FC<AccordionProps> = ({
         aria-expanded={isOpen}
         className="w-full p-5 flex items-center justify-between text-left hover:bg-surface/50 transition-colors select-none focus-visible:outline-2 focus-visible:outline-blue-600"
       >
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 min-w-0">
           {icon && (
             <div className="w-11 h-11 rounded-full bg-surface-sunken border border-border shadow-nm-pressed flex items-center justify-center flex-shrink-0 text-brand-body">
               {icon}
             </div>
           )}
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <h3 className="text-base font-semibold text-brand-heading">{title}</h3>
               {badge}
             </div>
@@ -53,7 +53,7 @@ export const Accordion: React.FC<AccordionProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-5">
+        <div className="flex items-center gap-3 sm:gap-5 flex-shrink-0">
           {subtotal !== undefined && (
             <div className="text-right">
               <span className="text-[17px] font-mono font-bold text-brand-heading tabular-nums">

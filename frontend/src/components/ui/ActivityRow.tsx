@@ -395,10 +395,10 @@ export const ActivityRow: React.FC<ActivityRowProps> = ({
             {menuOpen && (
               <>
                 <div
-                  className="fixed inset-0 z-20"
+                  className="fixed inset-0 z-dropdown"
                   onClick={() => setMenuOpen(false)}
                 />
-                <div className="absolute right-0 top-9 w-48 bg-surface-raised border border-border rounded-md shadow-nm-raised z-30 py-1.5 text-xs text-brand-body">
+                <div className="absolute right-0 top-9 w-48 bg-surface-raised border border-border rounded-md shadow-nm-raised-lg z-dropdown py-1.5 text-xs text-brand-body">
                   <button
                     type="button"
                     onClick={() => {
@@ -526,7 +526,7 @@ export const ActivityRow: React.FC<ActivityRowProps> = ({
             <button
               type="button"
               onClick={() => { onUpdate({ periodMonth: undefined }); setShowMonth(false); }}
-              className="text-[11px] text-brand-muted hover:text-brand-body underline"
+              className="h-8 px-2 -ml-1 rounded-md text-[12px] text-brand-muted hover:text-brand-body hover:bg-surface underline"
             >
               clear
             </button>
