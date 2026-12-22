@@ -1,0 +1,6 @@
+# DevOps — index
+
+[DISCOVERED] Render: backend `iinvty-backend` and AI service `iinvty-insity-edge-ai` from `render.yaml`;
+portal and ops console are static sites created outside the blueprint. Auto-deploy on `main`.
+[DISCOVERED] GitHub Actions cannot run (account billing lock); checks are run locally before each push.
+[DISCOVERED] Frontend has no lint script.
