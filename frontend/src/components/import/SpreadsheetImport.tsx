@@ -61,6 +61,7 @@ const HOW_TEXT: Record<HowFound, string> = {
   values: 'from its values',
   memory: 'remembered',
   you: 'set by you',
+  ai: 'read by AI',
 };
 
 const MAX_SHOWN = 300;

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import os
 import threading
 import time
 from collections import Counter
@@ -29,7 +30,7 @@ from .chemical_safety import ChemicalSafetyUnavailable, look_up as look_up_chemi
 from .catalogue import Catalogue
 from .config import Settings, ai_credentials_present, gemini_api_key, load_env_file
 from .entitlements import (BackendUnavailable, EstimateLimitReached, NotSignedIn,
-                           Reservation, entitlement_for, refund, reserve)
+                           Reservation, entitlement_for, refund, reserve, user_for_token)
 from .estimator import (AIEstimator, ClaudeEstimator, EstimatorError, EstimatorNotAProduct,
                         EstimatorNotConfigured, prompt_fingerprint, public_message)
 from .fallback import FallbackEstimator, ProviderStep
@@ -38,6 +39,7 @@ from .inventory_api import (ActivityOut, CatalogueMappingOut, InventoryRequest,
                             InventoryResponse, UnitChoiceOut, calculate_inventory,
                             catalogue_mappings, list_activities, unit_choices)
 from .gemini import GeminiEstimator
+from .import_assist import AssistRequest, AssistResponse, ImportAssistant
 from .methods_api import MethodRequest, MethodResponse, calculate_method, list_methods
 from .models import PROFILES, ModelProfile, estimate_cost_usd
 from .pipeline import build_response
@@ -57,6 +59,11 @@ settings = Settings.from_env()
 catalogue = Catalogue.load()
 cache = DecompositionCache(settings.cache_path, settings.cache_ttl_seconds)
 limiter = SlidingWindowLimiter(settings.rate_limit_per_hour, window_seconds=3600)
+# The import assistant has its own hourly allowance per signed-in person and is not
+# counted against AI product estimates. Its provider keys never leave this server.
+import_assistant = ImportAssistant(settings.profiles)
+import_limiter = SlidingWindowLimiter(
+    max(int(os.environ.get("IMPORT_ASSIST_PER_HOUR", "30") or 30), 1), window_seconds=3600)
 
 # The verified factor registry ships EMPTY. Values arrive only through the
 # ingestion pipeline (spec §12 step 4). Until then every line is an AI estimate,
@@ -214,6 +221,7 @@ def health() -> dict:
         "verified_factors": len(registry),
         "cache_enabled": cache.enabled,
         "rate_limit_per_hour": settings.rate_limit_per_hour,
+        "import_assist_ready": import_assistant.available(),
     }
 
 
@@ -494,6 +502,37 @@ def estimate(request: EstimateRequest, http: Request) -> EstimateResponse:
             with _inflight_lock:
                 _inflight.pop(key, None)
             event.set()
+
+
+def _assist_error(status: int, code: str, message: str, **extra) -> HTTPException:
+    return HTTPException(status_code=status, detail={"code": code, "message": message}, **extra)
+
+
+@app.post("/v1/import/assist", response_model=AssistResponse)
+def import_assist(request: AssistRequest, http: Request) -> AssistResponse:
+    """Column positions and catalogue keys for what the page's import rules could
+    not read. Never a quantity or an emission: the page reads the numbers and the
+    engine calculates. Signed-in company accounts only; no key from the caller."""
+    try:
+        user_id = user_for_token(_bearer(http))
+    except NotSignedIn as exc:
+        raise _assist_error(401, "not_signed_in", str(exc)) from None
+    except BackendUnavailable:
+        raise _assist_error(503, "accounts_unavailable",
+                            "Your account could not be checked just now.") from None
+
+    if not import_assistant.available():
+        raise _assist_error(503, "assist_unavailable", "AI help is not set up on this server.")
+
+    allowed, retry_after = import_limiter.check(user_id)
+    if not allowed:
+        raise _assist_error(429, "rate_limited",
+                            "AI help has been used a lot this hour. Your upload was still read "
+                            "with the standard rules.", headers={"Retry-After": str(retry_after)})
+    try:
+        return import_assistant.assist(request, user_id=user_id)
+    except EstimatorError:
+        raise _assist_error(503, "assist_unavailable", "AI help is not available right now.") from None
 
 
 def refund_quietly(reservation: Reservation, reason: str) -> None:

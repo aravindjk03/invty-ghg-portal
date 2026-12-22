@@ -135,6 +135,14 @@ export function extractRecords(rows: unknown[][], layout: SheetLayout, ctx: Impo
 
     if (mapping.quantity !== undefined) {
       quantity = toNumber(row[mapping.quantity]);
+      if (quantity === undefined) {
+        // "1200 ltr": the amount and its unit typed into one cell.
+        const both = numberWithUnit(text(row[mapping.quantity]));
+        if (both) {
+          quantity = both.value;
+          if (!unitText || mapping.unit === mapping.quantity) unitText = both.unit;
+        }
+      }
       unitText = unitText || unitInText(quantityHeader ?? '') || titleUnit;
     } else if (mapping.opening !== undefined && mapping.closing !== undefined) {
       const opening = toNumber(row[mapping.opening]);
@@ -163,6 +171,15 @@ export function extractRecords(rows: unknown[][], layout: SheetLayout, ctx: Impo
     records.push({ ...base, date, quantity, unitText, headerHint: quantityHeader, problem });
   });
   return records;
+}
+
+/** A number followed by a unit this import knows, in one cell: "1200 ltr", "3,500 kWh". */
+export function numberWithUnit(raw: string): { value: number; unit: string } | undefined {
+  const match = /^\s*([-+]?\d[\d,]*(?:\.\d+)?)\s*([^\d\s].*?)\s*$/.exec(raw);
+  if (!match) return undefined;
+  const value = toNumber(match[1]);
+  if (value === undefined || !canonicalUnit(match[2])) return undefined;
+  return { value, unit: match[2] };
 }
 
 /** Re-checks one line after anything on it changes. */

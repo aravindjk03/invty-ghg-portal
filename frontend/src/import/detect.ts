@@ -34,7 +34,7 @@ export const FIELD_LABELS: Record<Field, string> = {
 };
 
 export type ColumnMapping = Partial<Record<Field, number>>;
-export type HowFound = 'header' | 'values' | 'memory' | 'you';
+export type HowFound = 'header' | 'values' | 'memory' | 'you' | 'ai';
 
 /** A column whose header names a month: a year laid out across the page. */
 export interface MonthColumn {
@@ -347,6 +347,18 @@ export function detectLayout(rows: unknown[][]): SheetLayout {
   pick('source', (p) => p.text >= 0.8 && p.units < 0.5 && p.distinct >= 1);
 
   return { headerRow, headers, mapping, how, monthColumns: wide ? monthColumns : [] };
+}
+
+/**
+ * A layout from a known header row and column choice (from the import
+ * assistant, or remembered): the headers are re-read from that row.
+ */
+export function layoutWithMapping(rows: unknown[][], headerRow: number, mapping: ColumnMapping,
+  how: HowFound): SheetLayout {
+  const width = Math.max(0, ...rows.slice(0, 200).map((row) => (row ?? []).length));
+  const found: Partial<Record<Field, HowFound>> = {};
+  (Object.keys(mapping) as Field[]).forEach((field) => { found[field] = how; });
+  return { headerRow, headers: headerTexts(rows, headerRow, width), mapping, how: found, monthColumns: [] };
 }
 
 /** Header names joined, to recognise the same layout next time. */
