@@ -13,7 +13,9 @@ import type { ReportingPeriod } from '../report/reportingPeriod';
 import { isInPeriod, monthsOf } from '../report/reportingPeriod';
 import type { ActivityEntry } from '../types/ghg';
 import { dayKey, isAfter, LogDate, monthKey, parseLogDate } from './dates';
-import { columnLetter, headerScore, normalise, SheetLayout, toNumber } from './detect';
+import { columnLetter, headerScore, normalise, numberWithUnit, SheetLayout, toNumber } from './detect';
+
+export { numberWithUnit } from './detect';
 import { Confidence, matchSource } from './matchSource';
 import { canonicalUnit, unitForSource, unitInText } from './units';
 
@@ -171,15 +173,6 @@ export function extractRecords(rows: unknown[][], layout: SheetLayout, ctx: Impo
     records.push({ ...base, date, quantity, unitText, headerHint: quantityHeader, problem });
   });
   return records;
-}
-
-/** A number followed by a unit this import knows, in one cell: "1200 ltr", "3,500 kWh". */
-export function numberWithUnit(raw: string): { value: number; unit: string } | undefined {
-  const match = /^\s*([-+]?\d[\d,]*(?:\.\d+)?)\s*([^\d\s].*?)\s*$/.exec(raw);
-  if (!match) return undefined;
-  const value = toNumber(match[1]);
-  if (value === undefined || !canonicalUnit(match[2])) return undefined;
-  return { value, unit: match[2] };
 }
 
 /** Re-checks one line after anything on it changes. */

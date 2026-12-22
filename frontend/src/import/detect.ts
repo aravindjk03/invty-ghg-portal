@@ -151,6 +151,10 @@ interface Profile {
   dates: number;
   units: number;
   text: number;
+  /** "1200 ltr": an amount and its unit in one cell. */
+  amounts: number;
+  /** "A-1", "SL 12": reference numbers, not names. */
+  codes: number;
   distinct: number;
 }
 
@@ -163,8 +167,17 @@ export const toNumber = (value: unknown): number | undefined => {
   return Number.isFinite(number) ? number : undefined;
 };
 
+/** A number followed by a unit this import knows, in one cell: "1200 ltr", "3,500 kWh". */
+export function numberWithUnit(raw: string): { value: number; unit: string } | undefined {
+  const match = /^\s*([-+]?\d[\d,]*(?:\.\d+)?)\s*([^\d\s].*?)\s*$/.exec(raw);
+  if (!match) return undefined;
+  const value = toNumber(match[1]);
+  if (value === undefined || !canonicalUnit(match[2])) return undefined;
+  return { value, unit: match[2] };
+}
+
 function profile(rows: unknown[][], col: number): Profile {
-  let filled = 0, numeric = 0, dates = 0, units = 0, text = 0;
+  let filled = 0, numeric = 0, dates = 0, units = 0, text = 0, amounts = 0, codes = 0;
   const seen = new Set<string>();
   for (const row of rows) {
     const value = row[col];
@@ -176,6 +189,8 @@ function profile(rows: unknown[][], col: number): Profile {
     else {
       text++;
       if (canonicalUnit(value)) units++;
+      if (numberWithUnit(String(value))) amounts++;
+      if (/^[a-z]{0,4}[\s/-]?\d+$/i.test(String(value).trim())) codes++;
     }
   }
   const share = (n: number) => (filled ? n / filled : 0);
@@ -185,6 +200,8 @@ function profile(rows: unknown[][], col: number): Profile {
     dates: share(dates),
     units: share(units),
     text: share(text),
+    amounts: share(amounts),
+    codes: share(codes),
     distinct: seen.size,
   };
 }
@@ -344,7 +361,15 @@ export function detectLayout(rows: unknown[][]): SheetLayout {
       }
     }
   }
-  pick('source', (p) => p.text >= 0.8 && p.units < 0.5 && p.distinct >= 1);
+  // No plain number column, but one whose cells read "1200 ltr": it holds both.
+  if (!wide && mapping.quantity === undefined && mapping.opening === undefined && mapping.closing === undefined) {
+    const col = profiles.findIndex((p, index) => free(index) && p.amounts >= 0.8);
+    if (col >= 0) {
+      mapping.quantity = col; how.quantity = 'values'; taken.add(col);
+      if (mapping.unit === undefined) { mapping.unit = col; how.unit = 'values'; }
+    }
+  }
+  pick('source', (p) => p.text >= 0.8 && p.units < 0.5 && p.amounts < 0.5 && p.codes < 0.5 && p.distinct >= 1);
 
   return { headerRow, headers, mapping, how, monthColumns: wide ? monthColumns : [] };
 }

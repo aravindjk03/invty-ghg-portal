@@ -7,7 +7,7 @@
  * source is attached by the engine, exactly as for a row typed by hand. When
  * nothing matches, the line is left for the person to choose; nothing is guessed.
  */
-import type { CatalogueSource } from '../data/catalogueData';
+import { CATALOGUE_SOURCES, type CatalogueSource } from '../data/catalogueData';
 import { unitsFor } from '../data/factorCatalogue';
 
 export type Confidence = 'sure' | 'check' | 'none';
@@ -26,10 +26,14 @@ const EXPANSIONS: Record<string, string[]> = {
   tangedco: ['electricity', 'grid'], discom: ['electricity', 'grid'], mseb: ['electricity', 'grid'],
   kseb: ['electricity', 'grid'], tata: [], adani: [], bses: ['electricity', 'grid'],
   grid: ['grid', 'electricity'], ppa: ['ppa', 'renewable'], rec: ['rec'], irec: ['rec'],
-  png: ['piped', 'natural', 'gas'], cng: ['cng', 'compressed', 'natural', 'gas'],
-  fo: ['furnace', 'oil'], lshs: ['low', 'sulphur', 'heavy', 'stock'],
+  png: ['piped', 'natural', 'gas'], cng: ['cng'],
+  fo: ['furnace', 'oil'], lshs: ['furnace', 'oil', 'heavy'], hfo: ['furnace', 'oil', 'heavy'],
   truck: ['vehicles', 'truck'], car: ['vehicles', 'car'], vehicle: ['vehicles'], fleet: ['vehicles'],
-  flight: ['flight', 'air'], flights: ['flight', 'air'], airfare: ['flight', 'air'], air: ['air', 'flight'],
+  bus: ['bus', 'vehicles'], van: ['vehicles'], jeep: ['vehicles'],
+  commute: ['commute', 'commuting'], commuting: ['commute', 'commuting'],
+  flight: ['flight', 'air', 'travel'], flights: ['flight', 'air', 'travel'], airfare: ['flight', 'air', 'travel'],
+  air: ['air', 'flight'], international: ['international', 'long', 'haul'],
+  incineration: ['incineration', 'incinerated'], jcb: ['excavator'], hydra: ['crane'], earthmover: ['excavator'],
   train: ['rail', 'train'], rail: ['rail'], taxi: ['taxi'], cab: ['taxi'], hotel: ['hotel'],
   bike: ['two', 'wheeler'], scooter: ['two', 'wheeler'],
 };
@@ -57,6 +61,15 @@ const GENERIC = new Set([
   'top', 'up', 'leak', 'leakage', 'refill', 'charge', 'kg', 'cost', 'expense', 'expenses', 'x',
 ]);
 
+/**
+ * Words naming where a fuel is burnt, not the fuel: "Boiler coal" is coal even though
+ * the diesel line mentions boilers. They count half, below the fuel's own name.
+ */
+const CONTEXT = new Set([
+  'boiler', 'boilers', 'dg', 'generator', 'genset', 'set', 'kiln', 'heater', 'stationary',
+  'canteen', 'kitchen', 'machine', 'machines', 'plant', 'cupola', 'oven', 'dryer',
+]);
+
 /** Year and period labels: FY26, FY2025, Q1, H2, 2025-26. */
 const PERIOD_WORD = /^(fy|cy|q|h)\d+$|^\d+$/;
 
@@ -64,6 +77,7 @@ const PERIOD_WORD = /^(fy|cy|q|h)\d+$|^\d+$/;
 export function words(text: string): string[] {
   const lowered = text.toLowerCase()
     .replace(/\b(r|hfc|hcfc)[\s-]+(\d)/g, '$1$2')     // R-134a → r134a, HFC-134a → hfc134a
+    .replace(/\bpet[\s-]*coke\b/g, 'petcoke')          // "pet coke" is petroleum coke, not PET plastic
     .replace(/[^a-z0-9]+/g, ' ');
   return lowered.split(' ').filter((word) => word && !STOP.has(word) && !PERIOD_WORD.test(word));
 }
@@ -88,8 +102,33 @@ const wordsOfSource = (source: CatalogueSource): Set<string> => {
  */
 const PREFERRED = [
   'fuel.diesel.stationary', 'elec.grid.location', 'mobile.petrol', 'fuel.lpg.stationary',
-  'fuel.natural_gas', 'mobile.diesel',
+  'fuel.natural_gas', 'mobile.diesel', 'fuel.coal.indian_domestic',
+  // A material named on its own is a purchase, not a process line or a packaging type.
+  'cat1.material.steel', 'cat1.material.aluminium', 'cat1.material.paper', 'cat1.material.cement',
+  'cat5.landfill_mixed',
+  'cat6.air_domestic_economy', 'cat6.air_long_haul_economy',
 ];
+
+/** Every word any catalogue source uses, including sources not offered in this section. */
+let catalogueWords: Set<string> | undefined;
+const knownToCatalogue = (word: string): boolean => {
+  catalogueWords ??= new Set(CATALOGUE_SOURCES.flatMap((source) => [...wordsOfSource(source)]));
+  return catalogueWords.has(word);
+};
+
+/** Matched words, a general word ("gas", "oil") counting half. Nothing counts without a specific word. */
+function scoreAgainst(said: string[], pool: CatalogueSource[]) {
+  return pool.map((source) => {
+    const own = wordsOfSource(source);
+    const matched = said.filter((word) => own.has(word));
+    const strong = matched.filter((word) => !GENERIC.has(word) && !CONTEXT.has(word)).length;
+    const weak = matched.length - strong;
+    const hits = matched.some((word) => !GENERIC.has(word)) ? strong + weak * 0.5 : 0;
+    // Most of what was said is in the name, and little of the name is extra.
+    const score = hits === 0 ? 0 : hits + hits / said.length - (own.size - matched.length) * 0.05;
+    return { source, score, hits };
+  }).filter((item) => item.hits > 0).sort((a, b) => b.score - a.score);
+}
 
 /**
  * The catalogue source that best fits these hints, given in order of trust
@@ -109,37 +148,46 @@ export function matchSource(
     const said = expand(words(hint));
     if (said.length === 0) continue;
 
-    const scored = pool.map((source) => {
-      const own = wordsOfSource(source);
-      const matched = said.filter((word) => own.has(word));
-      const hits = matched.some((word) => !GENERIC.has(word)) ? matched.length : 0;
-      // Most of what was said is in the name, and little of the name is extra.
-      const score = hits === 0 ? 0 : hits + hits / said.length - (own.size - hits) * 0.05;
-      return { source, score, hits };
-    }).filter((item) => item.hits > 0);
+    const own = hint === hints[0];
+    const scored = scoreAgainst(said, pool);
+    if (own) {
+      // The line's own words fit a source better whose unit differs ("Flight 1,760 km" is
+      // passenger-km): place it there, so the person is asked for the unit, rather than on a
+      // wrong source that happens to take km.
+      const anyUnit = pool === candidates ? scored : scoreAgainst(said, candidates);
+      if (anyUnit.length > 0 && anyUnit[0].hits > (scored[0]?.hits ?? 0)) {
+        return { key: pick(anyUnit).source.activity_key, confidence: 'check' };
+      }
+    }
     if (scored.length === 0) {
-      // The line names a material we do not know ("Mystery gas X"): the sheet
-      // or file name must not place it on a guess. It waits for the person.
-      const namesUnknownMaterial = hint === hints[0]
+      // The line names something we do not offer here ("Rooftop solar", "R-22") or a
+      // material we do not know ("Mystery gas X"): the sheet or file name must not place
+      // it on a guess. It waits for the person.
+      const namesSomethingElse = own && said.some((word) => !GENERIC.has(word) && knownToCatalogue(word));
+      const namesUnknownMaterial = own
         && said.some((word) => GENERIC.has(word) && pool.some((source) => wordsOfSource(source).has(word)));
-      if (namesUnknownMaterial) return { confidence: 'none' };
+      if (namesSomethingElse || namesUnknownMaterial) return { confidence: 'none' };
       continue;
     }
 
-    scored.sort((a, b) => b.score - a.score);
     const [best, second] = scored;
     const clear = !second || best.score - second.score >= 0.3;
-    // Among near-even matches: the usual source first, then the plainest name.
-    const chosen = clear ? best : scored
-      .filter((item) => best.score - item.score < 0.3)
-      .sort((a, b) => rank(a.source.activity_key) - rank(b.source.activity_key)
-        || a.source.display_name.length - b.source.display_name.length)[0];
-    return { key: chosen.source.activity_key, confidence: clear ? 'sure' : 'check' };
+    return { key: pick(scored).source.activity_key, confidence: clear ? 'sure' : 'check' };
   }
 
   // Nothing said matches, but only one source in this section takes this unit.
   if (unit && usable.length === 1) return { key: usable[0].activity_key, confidence: 'check' };
   return { confidence: 'none' };
+}
+
+/** The best match; among near-even ones, the usual source first, then the plainest name. */
+function pick<T extends { source: CatalogueSource; score: number }>(scored: T[]): T {
+  const [best] = scored;
+  return scored
+    .filter((item) => best.score - item.score < 0.3)
+    .sort((a, b) => rank(a.source.activity_key) - rank(b.source.activity_key)
+      || b.score - a.score
+      || a.source.display_name.length - b.source.display_name.length)[0];
 }
 
 const rank = (key: string): number => {
