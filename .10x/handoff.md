@@ -1,6 +1,6 @@
 # Handoff
 
-From: QA + Security (audit) → To: Owner (design approval), then Architect.
+From: Senior Engineer (plan T1–T11, ADR-001) → To: SDE.
 
 Read first: `.10x/reviews/2026-12-22-ui-stress-security-audit.md` (findings U1–U11, stress, security).
 Proposed direction: `.10x/specs/2026-12-22-ui-hardening-and-refresh-design.md`.
